@@ -1,6 +1,6 @@
-# Builds and tests the APK in the flake's devShell and publishes the
-# signed debug APK as a GitHub Release when a `telex-*` tag is pushed.
-name: Debug Release
+# Builds and tests the R8-optimized release APK in the flake's devShell and
+# publishes it as a GitHub Release when a `telex-*` tag is pushed.
+name: Release (Telex)
 
 on:
   push:
@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. telex-1.0.0)"
+        description: "Release tag (e.g. telex-1.0.1)"
         required: true
-        default: "telex-1.0.0"
+        default: "telex-1.0.1"
 
 permissions:
   contents: write
@@ -34,38 +34,51 @@ jobs:
           if [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "version=$raw" >> "$GITHUB_OUTPUT"
           else
-            echo "version=1.0.0" >> "$GITHUB_OUTPUT"
+            echo "version=1.0.1" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Test and build debug & release APKs
+      - name: Test and build release APK
         run: |
           nix develop --command gradle --no-daemon \
-            testDebugUnitTest assembleDebug assembleRelease \
+            testDebugUnitTest assembleRelease \
             -Phexboard.version="${{ steps.version.outputs.version }}"
 
-      - name: Publish GitHub Release
+      - name: Sign and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          APK="hexboard-${TAG}-debug.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
-          cat <<EOF > release-notes.md
-          ### Hexboard ${TAG} (Stable Release · v${VERSION})
+          APK="hexboard-${TAG}.apk"
+          nix develop --command sh -c '
+            set -e
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+            "$tools/apksigner" sign \
+              --ks app/debug.keystore \
+              --ks-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --key-pass pass:android \
+              --out "$1" \
+              app/build/outputs/apk/release/app-release-unsigned.apk
+            "$tools/apksigner" verify --print-certs "$1"
+          ' sign "$APK"
+          cat <<'EOF' > release-notes.md
+          ### Hexboard __TAG__ (v__VERSION__)
 
-          Vietnamese **Telex**, **PC Editing Shortcuts & Clipboard History**, **QWERTY Bottom-Space Keymap**, and unified **Settings Toggles** integrated cleanly into Hexboard.
+          R8-optimized **Hexboard** release APK with Vietnamese **Telex**, **PC Editing Shortcuts & Clipboard History**, **QWERTY Bottom-Space Keymap**, and the **Telex & Shortcuts** Settings card.
 
           #### What's Included
-          - **Telex & Shortcuts Settings:** All 3 feature toggles (*Vietnamese Telex*, *PC Editing Shortcuts & Clipboard*, and *Use QWERTY Bottom-Space Default Keymap*) grouped together in a dedicated **Telex & Shortcuts** section on the main Settings screen, while keeping Hexboard's original Typing & Gestures toggles in their own pages.
+          - **Release App Build (`Hexboard`):** Non-debuggable, R8-shrunk release APK (`dev.kronberger.hexboard`, launcher & keyboard label **Hexboard**), with the **About** link pointing to `ngkbthg/hexboard`.
+          - **Telex & Shortcuts Settings:** All 3 feature toggles (*Vietnamese Telex*, *PC Editing Shortcuts & Clipboard*, and *Use QWERTY Bottom-Space Default Keymap*) grouped together in a dedicated **Telex & Shortcuts** card on the main Settings screen, while Hexboard's original Typing & Gestures toggles remain in their own pages.
           - **Vietnamese Telex:** Strict vowel-modifier `w` (`w`, `tw`, `web`, `win`, `window` stay literal), compound `uo + w → ươ` (`nuwoww` reverts cleanly to `nưow`), free tone placement (*Kiểu mới*), `quu`/`quuw` syllable validation, `InputConnection` context-sync across backspaces/cursor re-entry, and automatic prefix bypass recovery (`calfdv` → backspace → `s` → `cá`).
-          - **PC Editing Shortcuts & In-Memory Clipboard:** Hold `A/Z/Y/X/C/V` (`selectall`/`undo`/`redo`/`cut`/`copy`/`paste`) and hold `B` (`clipboard`), plus custom `[keys]` override precedence, tap-to-paste literal clips, pin/delete/clear controls, and password / `EXTRA_IS_SENSITIVE` protection.
+          - **PC Editing Shortcuts & In-Memory Clipboard:** Hold `A/Z/Y/X/C/V` (`selectall`/`undo`/`redo`/`cut`/`copy`/`paste`) and hold `B` (`clipboard`), custom `[keys]` override precedence, tap-to-paste literal clips, pin/delete/clear controls, and password / `EXTRA_IS_SENSITIVE` protection.
           - **QWERTY Bottom-Space Keymap Toggle:** Switch between Typewise's honeycomb and the QWERTY bottom-space + numpad symbols layout (with `₫` on `€/$` down-right) in one tap.
 
           #### Verification
-          - Verified with all unit and mocked `InputConnection` integration tests (`testDebugUnitTest`) plus both `assembleDebug` and R8-minified `assembleRelease` builds.
+          - Verified with all unit and mocked `InputConnection` integration tests (`testDebugUnitTest`), R8-minified `assembleRelease`, and `apksigner verify`.
           EOF
+          sed -i "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" release-notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
           else

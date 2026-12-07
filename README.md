@@ -48,13 +48,13 @@ the cursor, and make the layout your own.
 - **Undo & English safety:** Repeating a modifier or tone key reverts it
   (`aaa → aa`, `ass → as`, `off → of`, `uoww → uow`), and non-Vietnamese
   syllables/URLs/emails auto-restore to raw ASCII.
-- **Toggle ON / OFF:** Open **Hexboard (debug)** and switch **Vietnamese Telex**
+- **Toggle ON / OFF:** Open **Hexboard** and switch **Vietnamese Telex**
   on the main settings screen (enabled by default; automatically bypassed in
   password and email fields).
 
 ## PC Editing Shortcuts & Clipboard
 
-- **One-Tap Toggle:** Open **Hexboard (debug)** → toggle **PC Editing Shortcuts
+- **One-Tap Toggle:** Open **Hexboard** → toggle **PC Editing Shortcuts
   (Hold A/Z/Y/X/C/V) & Clipboard** (enabled by default):
   - **Hold `A`** → **Select All** (`selectall`)
   - **Hold `Z`** → **Undo** (`undo`)
@@ -72,7 +72,7 @@ the cursor, and make the layout your own.
   direction, or placed directly as a key face. Explicit `[keys]` rules always
   override the Settings defaults (see the commented examples inside the keymap
   editor).
-- **QWERTY Bottom-Space Keymap Toggle:** Open **Hexboard (debug)** → toggle
+- **QWERTY Bottom-Space Keymap Toggle:** Open **Hexboard** → toggle
   **Use QWERTY Bottom-Space Default Keymap** to replace the default honeycomb
   with a QWERTY bottom-space letter layer and numpad symbols layer (with `₫`
   on `€/$` down-right). Also available as the **QWERTY (bottom space)** preset
@@ -85,9 +85,8 @@ the cursor, and make the layout your own.
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/ngkbthg/hexboard/releases/latest),
-open it, then enable Hexboard from the app or the system's keyboard settings.
-Debug APKs install side-by-side as **Hexboard (debug)**.
+Download `hexboard-telex-*.apk` from the [latest release](https://github.com/ngkbthg/hexboard/releases/latest),
+open it, then enable **Hexboard** from the app or the system's keyboard settings.
 
 ## Building
 

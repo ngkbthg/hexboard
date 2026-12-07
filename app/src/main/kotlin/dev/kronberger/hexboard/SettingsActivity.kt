@@ -159,9 +159,9 @@ class SettingsActivity : Activity() {
                     look.row("About", "Hexboard $version · source on GitHub") {
                         // A phone without a browser has nothing to open it with.
                         try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kronberger-droid/hexboard")))
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ngkbthg/hexboard")))
                         } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(this, "No app to open github.com/kronberger-droid/hexboard", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "No app to open github.com/ngkbthg/hexboard", Toast.LENGTH_LONG).show()
                         }
                     },
                 ),
