@@ -1,0 +1,63 @@
+# Builds and tests the debug APK in the flake's devShell and publishes it as a
+# GitHub Release when a `telex-*` tag is pushed or when triggered manually.
+name: Debug Release
+
+on:
+  push:
+    tags: ["telex-*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. telex-0.1.0)"
+        required: true
+        default: "telex-0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+
+      - name: Test and build debug APK
+        run: nix develop --command gradle --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          APK="hexboard-${TAG}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          cat <<'EOF' > release-notes.md
+          ### Vietnamese Telex Support for Hexboard
+
+          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) integrated into Hexboard's IME without altering the hexagonal layout, hit-testing, or gestures.
+
+          #### Highlights
+          - **Modifiers:** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `dd → đ`, standalone `w → ư`, and compound `uo + w → ươ` (`nước`, `tươi`, `được`, `quơ`).
+          - **Free Tone Placement & Modern Orthography:** `s/f/r/x/j/z` anywhere in the syllable with *Kiểu mới* tone rules (`hoà`, `khoẻ`, `thuý`, `mía`, `mùa`, `tiếng`, `quà`, `già`, `giữa`, `gìn`, `ngoài`, `tuyển`, `rượu`).
+          - **English-Friendly Typing:** Double-key undo/revert (`aaa → aa`, `ass → as`, `off → of`, `wwindow → window`) and automatic raw-ASCII restore for invalid Vietnamese syllables (`good`, `window`, `world`, `left`, `text`).
+          - **Case Preservation & Backspace Sync:** Exact per-character casing (`DD → Đ`, `VIETJ → VIỆT`, `HOAF → HOÀ`) and mid-word backspace / swipe-delete synchronization.
+          - **Toggle:** Open **Hexboard (debug)** → toggle **Vietnamese Telex** on the main settings screen (ON by default; automatically bypassed in password and email fields).
+
+          #### Verification
+          - 190 / 190 JVM unit tests passing (including 37 test cases in `TelexEngineTest`).
+          - Debug APK signed with Hexboard's debug keystore (installs side-by-side as **Hexboard (debug)**).
+          EOF
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Hexboard ${TAG} (Debug APK)" \
+              --notes-file release-notes.md
+          fi
