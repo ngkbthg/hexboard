@@ -15,4 +15,22 @@ class SettingsTest {
     fun choicesDefaultToAnOption() {
         Settings.all.filterIsInstance<Choice>().forEach { assertEquals(true, it.default in it.options.indices) }
     }
+
+    @Test
+    fun allTogglesAreAccountedFor() {
+        val toggles = Settings.all.filterIsInstance<Toggle>()
+        assertEquals(
+            listOf(
+                "telex",
+                "editing_shortcuts",
+                "qwerty_keymap",
+                "auto_caps",
+                "double_space",
+                "haptics",
+                "word_delete",
+                "word_move",
+            ),
+            toggles.map { it.key },
+        )
+    }
 }

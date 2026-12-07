@@ -301,7 +301,7 @@ class TelexEngine(var modernTone: Boolean = true) {
                 disabled = true
                 return diffEdit(oldText, currentWord)
             }
-            val existingHornOrBreve = (vStart until vEnd).firstOrNull { i ->
+            val existingHornOrBreve = (vStart until vEnd).lastOrNull { i ->
                 val shape = vowelInfo(buffer[i])?.shape
                 shape == VowelShape.BREVE || shape == VowelShape.HORN
             }
@@ -455,6 +455,7 @@ class TelexEngine(var modernTone: Boolean = true) {
         val vLen = vEnd - vStart
         if (vLen > 3) return false
         val cluster = vowelCluster(vStart, vEnd)
+        if (initial == "qu" && (cluster.startsWith('u') || cluster.startsWith('ư'))) return false
         val coda = lowercaseSlice(vEnd, buffer.size)
 
         if (coda.isEmpty()) {

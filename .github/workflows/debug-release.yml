@@ -1,5 +1,5 @@
-# Builds and tests the debug APK in the flake's devShell and publishes it as a
-# GitHub Release when a `telex-*` tag is pushed or when triggered manually.
+# Builds and tests the APK in the flake's devShell and publishes the
+# signed debug APK as a GitHub Release when a `telex-*` tag is pushed.
 name: Debug Release
 
 on:
@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. telex-0.1.0)"
+        description: "Release tag (e.g. telex-1.0.0)"
         required: true
-        default: "telex-0.1.0"
+        default: "telex-1.0.0"
 
 permissions:
   contents: write
@@ -25,31 +25,46 @@ jobs:
 
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
 
-      - name: Test and build debug APK
-        run: nix develop --command gradle --no-daemon testDebugUnitTest assembleDebug
+      - name: Compute version from tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          raw="${TAG#telex-}"
+          if [[ "$raw" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "version=$raw" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=1.0.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and build debug & release APKs
+        run: |
+          nix develop --command gradle --no-daemon \
+            testDebugUnitTest assembleDebug assembleRelease \
+            -Phexboard.version="${{ steps.version.outputs.version }}"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           APK="hexboard-${TAG}-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK"
-          cat <<'EOF' > release-notes.md
-          ### Vietnamese Telex & PC Editing Shortcuts for Hexboard
+          cat <<EOF > release-notes.md
+          ### Hexboard ${TAG} (Stable Release · v${VERSION})
 
-          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) with `InputConnection` context-sync (`TelexInputController`) and beginner-friendly **PC Editing Shortcuts & Clipboard History**, integrated into Hexboard without altering the hexagonal layout, hit-testing, or gestures.
+          Vietnamese **Telex**, **PC Editing Shortcuts & Clipboard History**, **QWERTY Bottom-Space Keymap**, and unified **Settings Toggles** integrated cleanly into Hexboard.
 
-          #### Highlights
-          - **PC Editing Shortcuts (One-Tap Toggle):** Enabled by default in Settings (`PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard`): Hold `A` Select All, `Z` Undo, `Y` Redo, `X` Cut, `C` Copy, `V` Paste, and `B` Clipboard panel. Any explicit `[keys]` rule in custom keymaps takes priority.
-          - **In-Memory Clipboard Panel:** View recent clips, pin (`★`) favorites, delete items, clear unpinned clips, or tap to paste literally without Telex transforms (skips password fields and sensitive `EXTRA_IS_SENSITIVE` clips; never persisted to disk).
-          - **Keymap Action Tokens:** Use `selectall`, `undo`, `redo`, `cut`, `copy`, `paste`, or `clipboard` in `[keys]` (`hold=` / swipes) or key faces, with documented examples inside the keymap editor.
-          - **Vietnamese Telex (Strict `w`, Context-Sync & Modern Orthography):** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `uo + w → ươ`, `dd → đ`, free tone placement (`s/f/r/x/j/z`) with *Kiểu mới* rules, `InputConnection` context-sync across backspace and cursor moves, double-key undo (`aaa → aa`, `off → of`), and English/URL/email safety.
+          #### What's Included
+          - **Telex & Shortcuts Settings:** All 3 feature toggles (*Vietnamese Telex*, *PC Editing Shortcuts & Clipboard*, and *Use QWERTY Bottom-Space Default Keymap*) grouped together in a dedicated **Telex & Shortcuts** section on the main Settings screen, while keeping Hexboard's original Typing & Gestures toggles in their own pages.
+          - **Vietnamese Telex:** Strict vowel-modifier `w` (`w`, `tw`, `web`, `win`, `window` stay literal), compound `uo + w → ươ` (`nuwoww` reverts cleanly to `nưow`), free tone placement (*Kiểu mới*), `quu`/`quuw` syllable validation, `InputConnection` context-sync across backspaces/cursor re-entry, and automatic prefix bypass recovery (`calfdv` → backspace → `s` → `cá`).
+          - **PC Editing Shortcuts & In-Memory Clipboard:** Hold `A/Z/Y/X/C/V` (`selectall`/`undo`/`redo`/`cut`/`copy`/`paste`) and hold `B` (`clipboard`), plus custom `[keys]` override precedence, tap-to-paste literal clips, pin/delete/clear controls, and password / `EXTRA_IS_SENSITIVE` protection.
+          - **QWERTY Bottom-Space Keymap Toggle:** Switch between Typewise's honeycomb and the QWERTY bottom-space + numpad symbols layout (with `₫` on `€/$` down-right) in one tap.
 
           #### Verification
-          - Verified by `TelexEngineTest`, `EditingShortcutsTest`, `ClipboardHistoryTest`, `ImeTelexIntegrationTest`, and `ImeEditingIntegrationTest` alongside all existing Hexboard unit tests.
-          - Debug APK signed with Hexboard's debug keystore (installs side-by-side as **Hexboard (debug)**).
+          - Verified with all unit and mocked `InputConnection` integration tests (`testDebugUnitTest`) plus both `assembleDebug` and R8-minified `assembleRelease` builds.
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
@@ -57,6 +72,6 @@ jobs:
             gh release create "$TAG" "$APK" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "Hexboard ${TAG} (Debug APK)" \
+              --title "Hexboard ${TAG}" \
               --notes-file release-notes.md
           fi

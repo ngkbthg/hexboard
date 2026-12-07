@@ -656,6 +656,14 @@ class TelexEngineTest {
         assertEquals("á", applyOnly(e5, "s", "a"))
     }
 
+    @Test
+    fun doubleWOnTwoWCompoundAndInvalidQuuWords() {
+        assertEquals("nưow", type("nuwoww"))
+        assertEquals("quu", type("quu"))
+        assertEquals("quuw", type("quuw"))
+        assertEquals("quà quý quốc quơ quăn", type("quaf quys quoocs quow quanw"))
+    }
+
     private fun applyOnly(engine: TelexEngine, suffix: String, initialWord: String): String {
         val editor = StringBuilder(initialWord)
         for (ch in suffix) {

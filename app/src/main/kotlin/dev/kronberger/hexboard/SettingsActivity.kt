@@ -113,6 +113,13 @@ class SettingsActivity : Activity() {
                     look.row("Keymap", "Layout, long presses and swipes", look.chevron()) {
                         startActivity(Intent(this, KeymapEditorActivity::class.java))
                     },
+                ),
+            ),
+        )
+        column.addView(
+            look.group(
+                "Telex & Shortcuts",
+                listOf(
                     toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
                     toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V to Select All, Undo, Redo, Cut, Copy, Paste; hold B for Clipboard"),
                     toggleRow(

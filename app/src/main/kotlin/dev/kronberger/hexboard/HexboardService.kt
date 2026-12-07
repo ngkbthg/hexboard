@@ -335,8 +335,12 @@ class HexboardService : InputMethodService() {
             is KeyAction.Preview -> preview(ic, action.text)
             KeyAction.Emoji -> showPanel(Panel.EMOJI)
             KeyAction.Clipboard -> showPanel(Panel.CLIPBOARD)
-            // Panels send this; the keys switch layers in Keyboard.
-            KeyAction.Letters -> showPanel(Panel.KEYS)
+            // Panels send this; always return to the letters layer.
+            KeyAction.Letters -> {
+                keyboard.showingSymbols = false
+                view?.invalidate()
+                showPanel(Panel.KEYS)
+            }
             KeyAction.Undo, KeyAction.Redo, KeyAction.Copy, KeyAction.Paste, KeyAction.Cut, KeyAction.SelectAll -> {
                 if (previewFrom >= 0) preview(ic, null)
                 EditingActionHandler.perform(
@@ -363,7 +367,7 @@ class HexboardService : InputMethodService() {
     private fun pasteFromClipboard(text: String) {
         val ic = currentInputConnection ?: return
         if (previewFrom >= 0) preview(ic, null)
-        clipboardHistory.add(text)
+        if (!inPassword()) clipboardHistory.add(text)
         EditingActionHandler.pastePlainText(text, ic, cursor, telex) { recall.clear() }
         lastWasSpace = false
         updateCaps()
@@ -407,7 +411,7 @@ class HexboardService : InputMethodService() {
             val clip = cm.primaryClip ?: return@runCatching null
             if (isSensitiveClip(clip.description)) return@runCatching null
             if (clip.itemCount > 0) clip.getItemAt(0)?.coerceToText(this)?.toString() else null
-        }.getOrNull() ?: clipboardHistory.items.firstOrNull()?.text
+        }.getOrNull()
     }
 
     private fun writeSystemClipboard(text: String) {
@@ -477,8 +481,9 @@ class HexboardService : InputMethodService() {
 
     /** Delete the selection, or else one grapheme cluster before the cursor. */
     private fun deleteBack(ic: InputConnection) {
-        if (cursor.known && cursor.start < cursor.end) {
-            val (start, end) = cursor.start to cursor.end
+        if (cursor.known && cursor.start != cursor.end) {
+            val start = minOf(cursor.start, cursor.end)
+            val end = maxOf(cursor.start, cursor.end)
             val selected = ic.getSelectedText(0)?.toString()
             ic.commitText("", 1)
             cursor.movedBySelf(start)

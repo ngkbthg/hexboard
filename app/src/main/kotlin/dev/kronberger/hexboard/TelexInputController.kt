@@ -64,7 +64,8 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
         sendBackspaceKey: () -> Unit,
     ) {
         val hadPreview = previewFrom >= 0
-        val from = if (hadPreview) previewFrom else cursor.start
+        val selStart = if (cursor.known) minOf(cursor.start, cursor.end) else cursor.start
+        val from = if (hadPreview) previewFrom else selStart
         if (!enabled) {
             reset()
             ic.commitText(text, 1)

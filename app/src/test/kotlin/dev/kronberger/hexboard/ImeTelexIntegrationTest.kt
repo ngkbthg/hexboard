@@ -518,4 +518,19 @@ class ImeTelexIntegrationTest {
         h5.type("l")
         assertEquals("casl", h5.ic.text)
     }
+
+    @Test
+    fun typingOverReversedSelectionTracksCursorAndResumesTelex() {
+        val h = Harness()
+        h.type("hello world")
+        // Simulate an editor reporting reversed selection bounds (end before start).
+        h.ic.seed("hello world", 6, 11)
+        h.cursor.reset(11, 6)
+        h.controller.syncFromEditor(h.ic, h.cursor, enabled = true)
+
+        h.type("vieetj")
+        assertEquals("hello việt", h.ic.text)
+        assertEquals(10, h.cursor.start)
+        assertEquals(10, h.cursor.end)
+    }
 }

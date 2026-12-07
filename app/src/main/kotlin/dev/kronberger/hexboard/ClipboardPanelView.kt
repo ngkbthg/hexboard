@@ -16,9 +16,10 @@ import dev.kronberger.hexboard.core.ClipboardHistory
 import dev.kronberger.hexboard.core.KeyAction
 import dev.kronberger.hexboard.core.Settings
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
- * In-memory clipboard history panel, swapped in for the keys at their height ([sizeLike]).
+ * In-memory clipboard history, swapped in for the keys at their height ([sizeLike]).
  * Shows copied clips for one-tap literal paste, pinning, per-item deletion, clear,
  * and the standard bottom row (`ABC`, `␣`, `⌫`).
  */
@@ -33,6 +34,9 @@ class ClipboardPanelView(
     private val onDelete: (String) -> Unit,
     private val onClear: () -> Unit,
 ) : View(context) {
+
+    private enum class PressKind { CLEAR, CARD, PIN, DELETE, BACK, SPACE, BACKSPACE }
+    private data class PressTarget(val kind: PressKind, val index: Int = -1)
 
     private val density = resources.displayMetrics.density
     private val topBarHeight = 44f * density
@@ -78,6 +82,8 @@ class ClipboardPanelView(
     private val cardFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pressedFill = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    private var pressed: PressTarget? = null
+
     init {
         applyPalette(Palette.DARK)
     }
@@ -103,6 +109,7 @@ class ClipboardPanelView(
         val settings = prefs()
         haptics = settings[Settings.haptics]
         items = history().items
+        pressed = null
         scroller.forceFinished(true)
         offset = if (scrollToTop) 0f else offset.coerceIn(0f, maxOffset)
         invalidate()
@@ -132,7 +139,7 @@ class ClipboardPanelView(
     private val contentWidth get() = (width - insetLeft - insetRight).toFloat()
     private val listTop get() = topBarHeight
     private val listBottom get() = height - insetBottom - barHeight
-    private val maxOffset get() = (items.size * rowHeight - (listBottom - listTop)).coerceAtLeast(0f)
+    private val maxOffset get() = (items.size * rowHeight - (listBottom - listTop).coerceAtLeast(0f)).coerceAtLeast(0f)
 
     private fun scrollTo(px: Float) {
         offset = px.coerceIn(0f, maxOffset)
@@ -148,12 +155,14 @@ class ClipboardPanelView(
     private fun actionIconWidth() = 38f * density
 
     override fun onDraw(canvas: Canvas) {
+        val lit = pressed
         // Header row: title and Clear button.
         val title = if (items.isEmpty()) "Clipboard" else "Clipboard (${items.size})"
         canvas.drawText(title, contentLeft + 12f * density, baselineFor(headerPaint, topBarHeight / 2f), headerPaint)
         if (items.isNotEmpty()) {
             val clearRect = clearButtonBounds()
-            canvas.drawRoundRect(clearRect, 8f * density, 8f * density, barFill)
+            val fill = if (lit?.kind == PressKind.CLEAR) pressedFill else barFill
+            canvas.drawRoundRect(clearRect, 8f * density, 8f * density, fill)
             canvas.drawText("Clear", clearRect.centerX(), baselineFor(clearPaint, clearRect.centerY()), clearPaint)
         }
 
@@ -176,7 +185,14 @@ class ClipboardPanelView(
             while (y < listBottom && i < items.size) {
                 val item = items[i]
                 val card = RectF(contentLeft + sidePad, y + vGap, contentLeft + contentWidth - sidePad, y + rowHeight - vGap)
-                canvas.drawRoundRect(card, radius, radius, cardFill)
+                val cardLit = lit?.index == i && lit.kind == PressKind.CARD
+                canvas.drawRoundRect(card, radius, radius, if (cardLit) pressedFill else cardFill)
+
+                if (lit?.index == i && (lit.kind == PressKind.PIN || lit.kind == PressKind.DELETE)) {
+                    val left = if (lit.kind == PressKind.DELETE) card.right - iconW else card.right - iconW * 2f
+                    val right = if (lit.kind == PressKind.DELETE) card.right else card.right - iconW
+                    canvas.drawRoundRect(RectF(left, card.top, right, card.bottom), radius, radius, pressedFill)
+                }
 
                 val deleteX = card.right - iconW / 2f
                 val pinX = card.right - iconW * 1.5f
@@ -207,9 +223,9 @@ class ClipboardPanelView(
         val bottom = height - insetBottom - 4f * density
         val radius = 8f * density
         val (back, space, delete) = barSlots()
-        canvas.drawRoundRect(RectF(back.left, top, back.right, bottom), radius, radius, barFill)
-        canvas.drawRoundRect(RectF(space.left, top, space.right, bottom), radius, radius, spaceFill)
-        canvas.drawRoundRect(RectF(delete.left, top, delete.right, bottom), radius, radius, barFill)
+        canvas.drawRoundRect(RectF(back.left, top, back.right, bottom), radius, radius, if (lit?.kind == PressKind.BACK) pressedFill else barFill)
+        canvas.drawRoundRect(RectF(space.left, top, space.right, bottom), radius, radius, if (lit?.kind == PressKind.SPACE) pressedFill else spaceFill)
+        canvas.drawRoundRect(RectF(delete.left, top, delete.right, bottom), radius, radius, if (lit?.kind == PressKind.BACKSPACE) pressedFill else barFill)
         val mid = (top + bottom) / 2f
         canvas.drawText("ABC", back.centerX(), baselineFor(labelPaint, mid), labelPaint)
         canvas.drawText("⌫", delete.centerX(), baselineFor(labelPaint, mid), labelPaint)
@@ -238,7 +254,10 @@ class ClipboardPanelView(
         val ellipsis = "…"
         val ellWidth = paint.measureText(ellipsis)
         val avail = (maxWidth - ellWidth).coerceAtLeast(0f)
-        val count = paint.breakText(text, true, avail, null)
+        var count = paint.breakText(text, true, avail, null)
+        if (count > 0 && count < text.length && Character.isHighSurrogate(text[count - 1])) {
+            count--
+        }
         return text.take(count) + ellipsis
     }
 
@@ -260,6 +279,36 @@ class ClipboardPanelView(
     private var downY = 0f
     private var lastY = 0f
     private var dragging = false
+    private var cancelledTap = false
+
+    private fun hitTest(x: Float, y: Float): PressTarget? = when {
+        y < listTop -> if (items.isNotEmpty() && clearButtonBounds().contains(x, y)) PressTarget(PressKind.CLEAR) else null
+        y < listBottom -> {
+            val index = ((y - listTop + offset) / rowHeight).toInt()
+            if (index !in items.indices) null else {
+                val sidePad = 8f * density
+                val cardRight = contentLeft + contentWidth - sidePad
+                val cardLeft = contentLeft + sidePad
+                if (x !in cardLeft..cardRight) null else {
+                    val iconW = actionIconWidth()
+                    when {
+                        x >= cardRight - iconW -> PressTarget(PressKind.DELETE, index)
+                        x >= cardRight - iconW * 2f -> PressTarget(PressKind.PIN, index)
+                        else -> PressTarget(PressKind.CARD, index)
+                    }
+                }
+            }
+        }
+        y < height - insetBottom -> {
+            val (back, space, _) = barSlots()
+            when {
+                x < back.right -> PressTarget(PressKind.BACK)
+                x < space.right -> PressTarget(PressKind.SPACE)
+                else -> PressTarget(PressKind.BACKSPACE)
+            }
+        }
+        else -> null
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -269,6 +318,9 @@ class ClipboardPanelView(
                 downY = event.y
                 lastY = event.y
                 dragging = false
+                cancelledTap = false
+                pressed = hitTest(downX, downY)
+                invalidate()
                 velocity?.recycle()
                 velocity = VelocityTracker.obtain().also { it.addMovement(event) }
                 if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -276,20 +328,32 @@ class ClipboardPanelView(
             MotionEvent.ACTION_MOVE -> {
                 velocity?.addMovement(event)
                 val inList = downY in listTop..listBottom
-                if (inList && !dragging && abs(event.y - downY) > touchSlop) {
-                    dragging = true
+                if (!dragging && !cancelledTap && hypot(event.x - downX, event.y - downY) > touchSlop) {
+                    if (inList && abs(event.y - downY) >= abs(event.x - downX)) {
+                        dragging = true
+                    } else {
+                        cancelledTap = true
+                    }
+                    if (pressed != null) {
+                        pressed = null
+                        invalidate()
+                    }
                 }
                 if (dragging) scrollTo(offset - (event.y - lastY))
                 lastY = event.y
             }
             MotionEvent.ACTION_UP -> {
                 velocity?.addMovement(event)
+                if (pressed != null) {
+                    pressed = null
+                    invalidate()
+                }
                 if (dragging) {
                     velocity?.computeCurrentVelocity(1000)
                     val vy = velocity?.yVelocity ?: 0f
                     scroller.fling(0, offset.toInt(), 0, -vy.toInt(), 0, 0, 0, maxOffset.toInt())
                     postInvalidateOnAnimation()
-                } else {
+                } else if (!cancelledTap) {
                     tap(downX, downY)
                     performClick()
                 }
@@ -297,6 +361,11 @@ class ClipboardPanelView(
                 velocity = null
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (pressed != null) {
+                    pressed = null
+                    invalidate()
+                }
+                cancelledTap = false
                 velocity?.recycle()
                 velocity = null
             }
@@ -307,43 +376,28 @@ class ClipboardPanelView(
     override fun performClick(): Boolean = super.performClick()
 
     private fun tap(x: Float, y: Float) {
-        when {
-            y < listTop -> {
-                if (items.isNotEmpty() && clearButtonBounds().contains(x, y)) {
-                    onClear()
+        val target = hitTest(x, y) ?: return
+        when (target.kind) {
+            PressKind.CLEAR -> {
+                onClear()
+                refresh(scrollToTop = false)
+            }
+            PressKind.DELETE -> {
+                items.getOrNull(target.index)?.let {
+                    onDelete(it.text)
                     refresh(scrollToTop = false)
                 }
             }
-            y < listBottom -> {
-                val index = ((y - listTop + offset) / rowHeight).toInt()
-                val item = items.getOrNull(index) ?: return
-                val sidePad = 8f * density
-                val cardRight = contentLeft + contentWidth - sidePad
-                val cardLeft = contentLeft + sidePad
-                if (x !in cardLeft..cardRight) return
-                val iconW = actionIconWidth()
-                when {
-                    x >= cardRight - iconW -> {
-                        onDelete(item.text)
-                        refresh(scrollToTop = false)
-                    }
-                    x >= cardRight - iconW * 2f -> {
-                        onTogglePin(item.text)
-                        refresh(scrollToTop = false)
-                    }
-                    else -> onPaste(item.text)
+            PressKind.PIN -> {
+                items.getOrNull(target.index)?.let {
+                    onTogglePin(it.text)
+                    refresh(scrollToTop = false)
                 }
             }
-            y < height - insetBottom -> {
-                val (back, space, _) = barSlots()
-                onAction(
-                    when {
-                        x < back.right -> KeyAction.Letters
-                        x < space.right -> KeyAction.Space
-                        else -> KeyAction.Delete
-                    },
-                )
-            }
+            PressKind.CARD -> items.getOrNull(target.index)?.let { onPaste(it.text) }
+            PressKind.BACK -> onAction(KeyAction.Letters)
+            PressKind.SPACE -> onAction(KeyAction.Space)
+            PressKind.BACKSPACE -> onAction(KeyAction.Delete)
         }
     }
 }

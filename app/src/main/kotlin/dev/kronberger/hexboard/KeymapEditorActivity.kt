@@ -23,6 +23,7 @@ import dev.kronberger.hexboard.core.KeymapError
 import dev.kronberger.hexboard.core.Keymaps
 import dev.kronberger.hexboard.core.Layouts
 import dev.kronberger.hexboard.core.Presets
+import dev.kronberger.hexboard.core.Settings
 import dev.kronberger.hexboard.core.blend
 
 /**
@@ -104,7 +105,7 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
     // Again on every return, since the text editor may have changed the keymap.
     override fun onResume() {
         super.onResume()
-        keymap = Keymaps.load(prefs.keymap, editingShortcuts = false, qwertyDefault = prefs[dev.kronberger.hexboard.core.Settings.qwertyKeymap])
+        keymap = Keymaps.load(prefs.keymap, editingShortcuts = false, qwertyDefault = prefs[Settings.qwertyKeymap])
         keys.configure(prefs)
         keys.applyPalette(paletteFor(prefs, resources))
         showKeymap()
@@ -112,7 +113,7 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
     }
 
     private fun effectiveKeymap(): Keymap =
-        Keymaps.applyEditingShortcuts(keymap, prefs.keymap, prefs[dev.kronberger.hexboard.core.Settings.editingShortcuts])
+        Keymaps.applyEditingShortcuts(keymap, prefs.keymap, prefs[Settings.editingShortcuts])
 
     private fun showKeymap() {
         val shown = effectiveKeymap()
@@ -184,6 +185,15 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
             setPadding(look.dp(24f), look.dp(8f), look.dp(24f), 0)
             addView(look.label("Long press", 13f, look.muted))
             addView(hold)
+            if (defaultShortcut != null && rawKey.longPress != null) {
+                addView(
+                    look.label(
+                        "Active shortcut: $defaultShortcut (PC Editing Shortcuts is on)",
+                        12f,
+                        look.muted,
+                    ).apply { setPadding(0, look.dp(4f), 0, 0) },
+                )
+            }
             addView(look.label("Swipes", 13f, look.muted).apply { setPadding(0, look.dp(12f), 0, 0) })
             addView(grid)
         }
@@ -214,7 +224,7 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
         }
         keymap = next
         // The default keymap is stored as none, so it follows updates.
-        prefs.keymap = text.takeUnless { Keymaps.isDefault(next, qwertyDefault = prefs[dev.kronberger.hexboard.core.Settings.qwertyKeymap]) }
+        prefs.keymap = text.takeUnless { Keymaps.isDefault(next, qwertyDefault = prefs[Settings.qwertyKeymap]) }
         showKeymap()
     }
 }

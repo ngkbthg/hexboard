@@ -77,6 +77,11 @@ the cursor, and make the layout your own.
   with a QWERTY bottom-space letter layer and numpad symbols layer (with `₫`
   on `€/$` down-right). Also available as the **QWERTY (bottom space)** preset
   in the keymap text editor.
+- **Telex & Shortcuts Settings:** All 3 feature toggles (*Vietnamese Telex*,
+  *PC Editing Shortcuts & Clipboard*, and *Use QWERTY Bottom-Space Default
+  Keymap*) sit together in their own **Telex & Shortcuts** card on the main
+  Settings screen, while Hexboard's original Typing & Gestures settings remain
+  under **More**.
 
 ## Install
 
