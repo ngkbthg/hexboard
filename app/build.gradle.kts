@@ -24,7 +24,7 @@ android {
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "dev.kronberger.hexboard"
+        applicationId = "dev.ngkbthg.hexboard"
         minSdk = 26
         targetSdk = 36
         versionCode = versionCodeOf(appVersion)

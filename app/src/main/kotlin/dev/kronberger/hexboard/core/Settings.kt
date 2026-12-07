@@ -61,7 +61,7 @@ object Settings {
     val wordMove = Toggle("word_move", "Second cursor flick moves a word", true)
     val wordChain = Slider("word_chain_ms", "Time allowed between the two flicks", 150, 800, WORD_CHAIN_MS.toInt(), " ms")
     val telex = Toggle("telex", "Vietnamese Telex", true)
-    val editingShortcuts = Toggle("editing_shortcuts", "PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard", true)
+    val editingShortcuts = Toggle("editing_shortcuts", "PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard", false)
     val qwertyKeymap = Toggle("qwerty_keymap", "Use QWERTY Bottom-Space Default Keymap", false)
     val repeatRate = Slider("repeat_rate", "Held delete top speed", 10, 80, REPEAT_RATE_MAX.toInt(), " per second")
 

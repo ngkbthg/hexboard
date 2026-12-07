@@ -29,7 +29,7 @@ class ClipboardPanelView(
     private val prefs: () -> Prefs,
     private val sizeLike: View,
     private val onAction: (KeyAction) -> Unit,
-    private val onPaste: (String) -> Unit,
+    private val onPaste: (ClipItem) -> Unit,
     private val onTogglePin: (String) -> Unit,
     private val onDelete: (String) -> Unit,
     private val onClear: () -> Unit,
@@ -200,7 +200,8 @@ class ClipboardPanelView(
 
                 val previewStart = card.left + 12f * density
                 val previewMaxW = (card.right - iconW * 2f - 4f * density - previewStart).coerceAtLeast(0f)
-                val singleLine = collapseNewlines(item.text)
+                val prefix = if (item.truncated) "[Trimmed] " else ""
+                val singleLine = prefix + collapseNewlines(previewSlice(item.text))
                 val shown = ellipsize(singleLine, itemPaint, previewMaxW)
                 canvas.drawText(shown, previewStart, baselineFor(itemPaint, midY), itemPaint)
 
@@ -229,6 +230,13 @@ class ClipboardPanelView(
         val mid = (top + bottom) / 2f
         canvas.drawText("ABC", back.centerX(), baselineFor(labelPaint, mid), labelPaint)
         canvas.drawText("⌫", delete.centerX(), baselineFor(labelPaint, mid), labelPaint)
+    }
+
+    private fun previewSlice(text: String): String {
+        if (text.length <= PREVIEW_MAX_CHARS) return text
+        var cut = PREVIEW_MAX_CHARS
+        if (cut > 0 && Character.isHighSurrogate(text[cut - 1])) cut--
+        return text.substring(0, cut) + "…"
     }
 
     private fun collapseNewlines(s: String): String = buildString(s.length) {
@@ -394,10 +402,14 @@ class ClipboardPanelView(
                     refresh(scrollToTop = false)
                 }
             }
-            PressKind.CARD -> items.getOrNull(target.index)?.let { onPaste(it.text) }
+            PressKind.CARD -> items.getOrNull(target.index)?.let { onPaste(it) }
             PressKind.BACK -> onAction(KeyAction.Letters)
             PressKind.SPACE -> onAction(KeyAction.Space)
             PressKind.BACKSPACE -> onAction(KeyAction.Delete)
         }
+    }
+
+    private companion object {
+        const val PREVIEW_MAX_CHARS = 256
     }
 }

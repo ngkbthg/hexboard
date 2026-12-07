@@ -1,6 +1,7 @@
 package dev.kronberger.hexboard.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,7 +135,7 @@ class EditingShortcutsTest {
     fun settingsHasEditingShortcutsToggleInSettingsAll() {
         assertEquals("editing_shortcuts", Settings.editingShortcuts.key)
         assertEquals("PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard", Settings.editingShortcuts.title)
-        assertTrue(Settings.editingShortcuts.default)
+        assertFalse(Settings.editingShortcuts.default)
         assertTrue(Settings.editingShortcuts in Settings.all)
     }
 

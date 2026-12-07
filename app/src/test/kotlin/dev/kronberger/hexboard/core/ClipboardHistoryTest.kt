@@ -2,7 +2,6 @@ package dev.kronberger.hexboard.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,32 +58,30 @@ class ClipboardHistoryTest {
     }
 
     @Test
-    fun capsHugeClipLength() {
+    fun preservesLongClipsUnderCapAndMarksTruncatedBeyondMaxWithoutSplittingSurrogates() {
         val history = ClipboardHistory()
-        val huge = "x".repeat(ClipboardHistory.MAX_CLIP_LENGTH + 250)
-        history.add(huge)
-        assertEquals(ClipboardHistory.MAX_CLIP_LENGTH, history.items.single().text.length)
-    }
 
-    @Test
-    fun serializeAndParseRoundTripMultilineVietnameseAndEmoji() {
-        val history = ClipboardHistory(max = 10)
-        history.add("Hello: world\nLine 2")
-        history.add("Tiếng Việt:\r\nNước non 😀 🎉")
-        history.togglePin("Hello: world\nLine 2")
+        val longClip = "x".repeat(20_000)
+        history.add(longClip)
+        assertEquals(20_000, history.items.first().text.length)
+        assertFalse(history.items.first().truncated)
 
-        val encoded = history.serialize()
-        val decoded = ClipboardHistory.parse(encoded, max = 10)
-        assertEquals(history.items, decoded.items)
-        assertTrue(decoded.items[0].pinned)
-        assertFalse(decoded.items[1].pinned)
-    }
+        val hugeAscii = "y".repeat(ClipboardHistory.MAX_CLIP_LENGTH + 250)
+        history.add(hugeAscii)
+        val trimmedAscii = history.items.first()
+        assertEquals(ClipboardHistory.MAX_CLIP_LENGTH, trimmedAscii.text.length)
+        assertTrue(trimmedAscii.truncated)
 
-    @Test
-    fun parseHandlesNullAndCorruptInputGracefully() {
-        assertTrue(ClipboardHistory.parse(null).items.isEmpty())
-        assertTrue(ClipboardHistory.parse("bad\nX:abc:def\nU:999:short").items.isEmpty())
-        val partial = ClipboardHistory.parse("corrupt\nU:2:ok\n")
-        assertEquals(listOf(ClipItem("ok", false)), partial.items)
+        // Re-adding/pasting the already-trimmed text retains the truncated flag.
+        history.add(trimmedAscii.text)
+        assertTrue(history.items.first().truncated)
+
+        // Boundary straddling a UTF-16 surrogate pair backs off by 1 instead of emitting a dangling high surrogate.
+        val boundarySurrogate = "a".repeat(ClipboardHistory.MAX_CLIP_LENGTH - 1) + "😀tail"
+        history.add(boundarySurrogate)
+        val trimmedEmoji = history.items.first()
+        assertEquals(ClipboardHistory.MAX_CLIP_LENGTH - 1, trimmedEmoji.text.length)
+        assertTrue(trimmedEmoji.truncated)
+        assertFalse(Character.isHighSurrogate(trimmedEmoji.text.last()))
     }
 }

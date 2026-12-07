@@ -1,7 +1,7 @@
 package dev.kronberger.hexboard.core
 
 /** One entry in [ClipboardHistory]. */
-data class ClipItem(val text: String, val pinned: Boolean = false)
+data class ClipItem(val text: String, val pinned: Boolean = false, val truncated: Boolean = false)
 
 /**
  * In-memory clipboard history, kept out of disk storage for privacy.
@@ -14,10 +14,14 @@ class ClipboardHistory(private val max: Int = DEFAULT_MAX, initial: List<ClipIte
 
     fun add(rawText: String) {
         if (rawText.isBlank()) return
-        val text = if (rawText.length > MAX_CLIP_LENGTH) rawText.take(MAX_CLIP_LENGTH) else rawText
+        val (text, wasTruncated) = clipText(rawText)
         val existing = items.firstOrNull { it.text == text }
         val rest = items.filter { it.text != text }
-        val next = ClipItem(text, pinned = existing?.pinned == true)
+        val next = ClipItem(
+            text = text,
+            pinned = existing?.pinned == true,
+            truncated = wasTruncated || existing?.truncated == true,
+        )
         items = trim(
             if (next.pinned) {
                 val pinnedRest = rest.filter { it.pinned }
@@ -59,16 +63,13 @@ class ClipboardHistory(private val max: Int = DEFAULT_MAX, initial: List<ClipIte
         items = emptyList()
     }
 
-    /** Lossless length-prefixed encoding: `P:<len>:<exact>\n` / `U:<len>:<exact>\n`. */
-    fun serialize(): String = buildString {
-        for (item in items) {
-            append(if (item.pinned) 'P' else 'U')
-            append(':')
-            append(item.text.length)
-            append(':')
-            append(item.text)
-            append('\n')
+    private fun clipText(rawText: String): Pair<String, Boolean> {
+        if (rawText.length <= MAX_CLIP_LENGTH) return rawText to false
+        var cut = MAX_CLIP_LENGTH
+        if (cut > 0 && Character.isHighSurrogate(rawText[cut - 1])) {
+            cut--
         }
+        return rawText.substring(0, cut) to true
     }
 
     private fun normalize(source: List<ClipItem>): List<ClipItem> {
@@ -76,9 +77,9 @@ class ClipboardHistory(private val max: Int = DEFAULT_MAX, initial: List<ClipIte
         val deduped = mutableListOf<ClipItem>()
         for (item in source) {
             if (item.text.isBlank()) continue
-            val clipped = if (item.text.length > MAX_CLIP_LENGTH) item.text.take(MAX_CLIP_LENGTH) else item.text
+            val (clipped, wasTruncated) = clipText(item.text)
             if (seen.add(clipped)) {
-                deduped += item.copy(text = clipped)
+                deduped += item.copy(text = clipped, truncated = item.truncated || wasTruncated)
             }
         }
         val pinned = deduped.filter { it.pinned }
@@ -96,38 +97,6 @@ class ClipboardHistory(private val max: Int = DEFAULT_MAX, initial: List<ClipIte
 
     companion object {
         const val DEFAULT_MAX = 20
-        const val MAX_CLIP_LENGTH = 4096
-
-        fun parse(stored: String?, max: Int = DEFAULT_MAX): ClipboardHistory {
-            if (stored.isNullOrEmpty()) return ClipboardHistory(max)
-            val parsed = mutableListOf<ClipItem>()
-            var pos = 0
-            while (pos < stored.length) {
-                val tag = stored[pos]
-                if ((tag != 'P' && tag != 'U') || pos + 1 >= stored.length || stored[pos + 1] != ':') {
-                    val nl = stored.indexOf('\n', pos)
-                    if (nl < 0) break
-                    pos = nl + 1
-                    continue
-                }
-                val lenStart = pos + 2
-                val lenEnd = stored.indexOf(':', lenStart)
-                if (lenEnd < 0) break
-                val len = stored.substring(lenStart, lenEnd).toIntOrNull()
-                if (len == null || len < 0) {
-                    val nl = stored.indexOf('\n', lenEnd)
-                    if (nl < 0) break
-                    pos = nl + 1
-                    continue
-                }
-                val bodyStart = lenEnd + 1
-                val bodyEnd = bodyStart + len
-                if (bodyEnd > stored.length) break
-                val body = stored.substring(bodyStart, bodyEnd)
-                parsed += ClipItem(body, pinned = tag == 'P')
-                pos = if (bodyEnd < stored.length && stored[bodyEnd] == '\n') bodyEnd + 1 else bodyEnd
-            }
-            return ClipboardHistory(max, parsed)
-        }
+        const val MAX_CLIP_LENGTH = 65_536
     }
 }

@@ -19,6 +19,8 @@ import android.view.inputmethod.HandwritingGesture
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.SelectRangeGesture
 import android.widget.FrameLayout
+import android.widget.Toast
+import dev.kronberger.hexboard.core.ClipItem
 import dev.kronberger.hexboard.core.ClipboardHistory
 import dev.kronberger.hexboard.core.Cursor
 import dev.kronberger.hexboard.core.Drag
@@ -364,11 +366,18 @@ class HexboardService : InputMethodService() {
         lastWasSpace = action == KeyAction.Space && !lastWasSpace
     }
 
-    private fun pasteFromClipboard(text: String) {
+    private fun pasteFromClipboard(item: ClipItem) {
         val ic = currentInputConnection ?: return
         if (previewFrom >= 0) preview(ic, null)
-        if (!inPassword()) clipboardHistory.add(text)
-        EditingActionHandler.pastePlainText(text, ic, cursor, telex) { recall.clear() }
+        if (!inPassword()) clipboardHistory.add(item.text)
+        EditingActionHandler.pastePlainText(item.text, ic, cursor, telex) { recall.clear() }
+        if (item.truncated) {
+            Toast.makeText(
+                this,
+                "Clip was trimmed to ${ClipboardHistory.MAX_CLIP_LENGTH} characters",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
         lastWasSpace = false
         updateCaps()
     }

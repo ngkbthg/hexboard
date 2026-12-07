@@ -12,101 +12,92 @@ the cursor, and make the layout your own.
 
 ## Features
 
-- **Vietnamese Telex.** Pure-Kotlin Telex engine (`TelexEngine`) with free tone
-  placement (*Kiểu mới*), `InputConnection` context-sync across backspaces and
-  cursor moves, strict vowel-modifier `w` (leaves `w`, `web`, `win`, `window`
-  untouched), double-key undo for English words, and a toggle in Settings.
-- **PC Editing Shortcuts & Clipboard.** One-tap beginner toggle in Settings
-  (`Hold A/Z/Y/X/C/V` for Select All / Undo / Redo / Cut / Copy / Paste, plus
-  `Hold B` for the in-memory Clipboard panel with pin, delete, and clear
-  controls). Custom `[keys]` rules in your keymap always take priority.
-- **Swipes.** Up for a capital, and diagonals on the punctuation keys for
-  quotes, brackets and more.
-- **Long press.** Hold a key for its alternate character, shown in the text
-  while you hold. Swipe up after the long press, or swipe up and hold, for
-  its capital.
-- **Drags.** Drag left on a key to delete, right to bring it back. The left
-  space moves the cursor, enter selects. Drags speed up with the finger,
-  keep going at the screen edge, and go by words after a second flick.
-  Hold delete to repeat.
-- **Emoji.** A panel with recents and skin tones.
-- **Make it yours.** Light, dark or custom colors, keyboard size, and keymaps:
-  presets, a visual editor, or plain text for any long press and swipe.
-- **Private.** No network access, nothing typed is saved, clipboard history
-  stays strictly in memory (never written to disk), and password / sensitive
-  clips and fields are bypassed automatically.
+- **Vietnamese Telex.** Pure-Kotlin Telex input with *Kiểu mới* tones, strict `w`, and cursor context-sync.
+- **PC editing & clipboard.** Optional hold shortcuts and an in-memory clipboard panel for quick pasting.
+- **Swipes.** Up for a capital, and diagonals on split keys for quotes, brackets, and extras.
+- **Long press.** Hold a key for its alternate character (or hold then swipe up for its capital).
+- **Drags.** Drag left to delete, right to recall; left space moves the cursor, enter selects.
+- **Emoji.** A panel with recently used emoji and skin tones.
+- **Custom layouts.** Light, dark, or custom colors, size slider, QWERTY preset, and keymap editor.
+- **Private.** No network access, nothing typed saved to disk, and sensitive/password fields bypassed.
 
 ## Vietnamese Telex
 
 - **Modifiers:** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`,
-  `uo + w → ươ`, and `dd → đ`. `w` acts strictly as a modifier when an eligible
-  `a`, `o`, or `u` is present in the syllable (`w`, `tw`, `web`, `win`, `word`
-  stay literal).
-- **Tones (free placement):** `s` (sắc), `f` (huyền), `r` (hỏi), `x` (ngã),
-  `j` (nặng), `z` (remove tone). Tones automatically follow modern orthography
-  and re-anchor when `w` or a coda is typed later (e.g., `nuocsw → nước`).
-- **Undo & English safety:** Repeating a modifier or tone key reverts it
-  (`aaa → aa`, `ass → as`, `off → of`, `uoww → uow`), and non-Vietnamese
-  syllables/URLs/emails auto-restore to raw ASCII.
-- **Toggle ON / OFF:** Open **Hexboard** and switch **Vietnamese Telex**
-  on the main settings screen (enabled by default; automatically bypassed in
-  password and email fields).
+  `uo + w → ươ`, and `dd → đ`. `w` modifies only an eligible `a`, `o`, or `u`
+  (`w`, `tw`, `web`, `win`, `window` stay literal).
+- **Tones (*Kiểu mới*):** `s` (sắc), `f` (huyền), `r` (hỏi), `x` (ngã), `j` (nặng),
+  `z` (remove tone). Tones can be typed anywhere in the syllable and re-anchor
+  when `w` or a coda follows (`nuocsw → nước`).
+- **Context-sync:** Backspacing over whitespace or moving the cursor back to the
+  end of a word re-hydrates the prefix so further modifiers/tones apply cleanly.
+- **English words & undo:** Repeating a modifier or tone key reverts it and pauses
+  Telex for that word (`aaa → aa`, `uoww → uow`). Because the second press of a
+  tone key removes the tone (`of → ò`, `off → of`; `as → á`, `ass → as`), type
+  the doubled letter **three times** when an English word ends in it
+  (`offf → off`, `asss → ass`), or switch **Vietnamese Telex** off in Settings
+  for long English sessions. Non-Vietnamese syllables (`good`, `class`, `add`,
+  `linux`, URLs, emails) stay or auto-restore to ASCII.
+- **Toggle:** Controlled by **Vietnamese Telex** under **Telex & Shortcuts**
+  (on by default; automatically bypassed in password and email fields).
 
 ## PC Editing Shortcuts & Clipboard
 
-- **One-Tap Toggle:** Open **Hexboard** → toggle **PC Editing Shortcuts
-  (Hold A/Z/Y/X/C/V) & Clipboard** (enabled by default):
-  - **Hold `A`** → **Select All** (`selectall`)
-  - **Hold `Z`** → **Undo** (`undo`)
-  - **Hold `Y`** → **Redo** (`redo`)
-  - **Hold `X`** → **Cut** (`cut`)
-  - **Hold `C`** → **Copy** (`copy`)
-  - **Hold `V`** → **Paste** (`paste`)
-  - **Hold `B`** → Open **Clipboard** history (`clipboard`)
-- **Clipboard Panel:** Tap any clip to paste it literally (without Telex
-  transforms), tap `★` to pin favorites at the top, `✕` to remove an item, or
-  `Clear` to clear unpinned items. Clipboard history lives only in memory and
-  skips password fields and Android `EXTRA_IS_SENSITIVE` clips.
-- **Custom Keymap Precedence:** In `[keys]`, any of `undo`, `redo`, `copy`,
-  `paste`, `cut`, `selectall`, or `clipboard` can be bound to `hold=`, any swipe
-  direction, or placed directly as a key face. Explicit `[keys]` rules always
-  override the Settings defaults (see the commented examples inside the keymap
-  editor).
-- **QWERTY Bottom-Space Keymap Toggle:** Open **Hexboard** → toggle
-  **Use QWERTY Bottom-Space Default Keymap** to replace the default honeycomb
-  with a QWERTY bottom-space letter layer and numpad symbols layer (with `₫`
-  on `€/$` down-right). Also available as the **QWERTY (bottom space)** preset
-  in the keymap text editor.
-- **Telex & Shortcuts Settings:** All 3 feature toggles (*Vietnamese Telex*,
-  *PC Editing Shortcuts & Clipboard*, and *Use QWERTY Bottom-Space Default
-  Keymap*) sit together in their own **Telex & Shortcuts** card on the main
-  Settings screen, while Hexboard's original Typing & Gestures settings remain
-  under **More**.
+- **One-Tap Toggle:** Under **Telex & Shortcuts**, turn on **PC Editing
+  Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard** (**off by default** so it never
+  silently changes upstream long presses).
+- **Default bindings when enabled:**
+  - `Hold A` → Select All (`selectall`)
+  - `Hold Z` → Undo (`undo`)
+  - `Hold Y` → Redo (`redo`)
+  - `Hold X` → Cut (`cut`)
+  - `Hold C` → Copy (`copy`)
+  - `Hold V` → Paste (`paste`)
+  - `Hold B` → Clipboard panel (`clipboard`)
+  > **Note:** Enabling this toggle replaces the default `Hold A → ä` with
+  > **Select All**. To keep `ä` on `A` (or move any shortcut), add an explicit
+  > `[keys]` rule such as `a hold=ä` — custom `[keys]` rules always win.
+- **Clipboard Panel:** Tap a clip to paste literally without Telex transforms,
+  tap `★` to pin, `✕` to remove, or `Clear` for unpinned items. Up to 20
+  entries (up to 65,536 chars each, marked `[Trimmed]` if longer) live strictly
+  in memory, and password fields and Android `EXTRA_IS_SENSITIVE` clips are
+  ignored.
+- **QWERTY Bottom-Space Keymap:** Under **Telex & Shortcuts**, toggle **Use
+  QWERTY Bottom-Space Default Keymap** to switch from Typewise's honeycomb to
+  QWERTY with bottom spaces and numpad symbols (`₫` on `€/$` down-right).
+  Hexboard's original typing and gesture settings live under **More**.
 
 ## Install
 
 Download `hexboard-telex-*.apk` from the [latest release](https://github.com/ngkbthg/hexboard/releases/latest),
-open it, then enable **Hexboard** from the app or the system's keyboard settings.
+open it, then enable **Hexboard** in the app or system keyboard settings.
+
+This fork uses its own application ID (`dev.ngkbthg.hexboard`) and release
+signing key, so it installs cleanly alongside upstream Hexboard
+(`dev.kronberger.hexboard`). Users upgrading from `telex-1.0.1` or earlier should
+uninstall the previous fork APK first because both the application ID and
+signing certificate changed in `telex-1.1.0`.
 
 ## Building
 
-With Nix, the flake's devShell provides everything:
+With the included Gradle 9.8.0 wrapper (only JDK 17+ and Android SDK platform 36
+with build-tools 36.1.0 pointed to by `ANDROID_HOME` are needed):
+
+```sh
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Or with Nix, where the flake's devShell provides the SDK, JDK, and Gradle:
 
 ```sh
 nix develop
 gradle testDebugUnitTest assembleDebug
 ```
 
-Without Nix, install these and the same commands (or `gradle test assembleDebug`
-for all unit and mocked `InputConnection` integration tests) work:
-
-- JDK 17 or newer
-- Gradle 9 (there is no wrapper)
-- The Android SDK with platform 36 and build-tools 36.1.0, with
-  `ANDROID_HOME` pointing at it
-
-The debug APK lands in `app/build/outputs/apk/debug/` and installs as
-"Hexboard (debug)", beside a release.
+Run `./gradlew test assembleDebug` to execute all unit and mocked
+`InputConnection` integration tests. The debug APK lands in
+`app/build/outputs/apk/debug/` and installs as `"Hexboard (debug)"` beside a
+release build.
 
 ## Credits & Inspirations
 
@@ -114,3 +105,7 @@ The debug APK lands in `app/build/outputs/apk/debug/` and installs as
   the upstream Hexboard project.
 - [Typewise](https://www.typewise.app/), whose honeycomb layout this
   started from.
+
+## License
+
+Licensed under the [MIT License](LICENSE), matching upstream Hexboard.

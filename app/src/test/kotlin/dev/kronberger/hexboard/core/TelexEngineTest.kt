@@ -321,6 +321,7 @@ class TelexEngineTest {
         assertEquals("uw", type("uww"))
         assertEquals("uow", type("uoww"))
         assertEquals("as", type("ass"))
+        assertEquals("ass", type("asss"))
         assertEquals("of", type("off"))
         assertEquals("off", type("offf"))
     }
