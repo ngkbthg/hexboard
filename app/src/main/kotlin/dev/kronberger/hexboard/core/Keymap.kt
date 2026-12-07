@@ -166,16 +166,25 @@ object Keymaps {
     /** The default preset's keymap. */
     val default: Keymap by lazy { parse(Presets.DEFAULT.text) }
 
+    /** The QWERTY bottom-space preset's keymap. */
+    val qwertyDefault: Keymap by lazy { parse(Presets.QWERTY_BOTTOM_SPACE.text) }
+
+    fun defaultFor(qwertyDefault: Boolean): Keymap = if (qwertyDefault) this.qwertyDefault else default
+
+    fun defaultPreset(qwertyDefault: Boolean): Preset =
+        if (qwertyDefault) Presets.QWERTY_BOTTOM_SPACE else Presets.DEFAULT
+
     /** [text] parsed, or the default keymap when there is none or it does not parse. */
-    fun load(text: String?): Keymap = load(text, editingShortcuts = false)
+    fun load(text: String?): Keymap = load(text, editingShortcuts = false, qwertyDefault = false)
 
     /**
      * [text] parsed, optionally applying default PC editing shortcuts when
-     * [editingShortcuts] is enabled. Explicit rules in custom [text] take
-     * priority over those defaults.
+     * [editingShortcuts] is enabled and falling back to QWERTY bottom-space
+     * when [qwertyDefault] is enabled. Explicit rules in custom [text] take
+     * priority over shortcut defaults.
      */
-    fun load(text: String?, editingShortcuts: Boolean): Keymap =
-        applyEditingShortcuts(text?.let { runCatching { parse(it) }.getOrNull() } ?: default, text, editingShortcuts)
+    fun load(text: String?, editingShortcuts: Boolean, qwertyDefault: Boolean = false): Keymap =
+        applyEditingShortcuts(text?.let { runCatching { parse(it) }.getOrNull() } ?: defaultFor(qwertyDefault), text, editingShortcuts)
 
     /**
      * Apply default PC editing shortcuts to [keymap] when [enabled] is true.
@@ -187,9 +196,11 @@ object Keymaps {
         return keymap.withEditingShortcuts(overrideExisting = parsedCustom == null)
     }
 
-    /** Whether [keymap] has exactly the default's keys, whatever its text looks like. */
-    fun isDefault(keymap: Keymap): Boolean =
-        keymap.letters.keys == default.letters.keys && keymap.symbols.keys == default.symbols.keys
+    /** Whether [keymap] has exactly the active default's keys, whatever its text looks like. */
+    fun isDefault(keymap: Keymap, qwertyDefault: Boolean = false): Boolean {
+        val target = defaultFor(qwertyDefault)
+        return keymap.letters.keys == target.letters.keys && keymap.symbols.keys == target.symbols.keys
+    }
 
     /** Parse [text]; throws [KeymapError] for the first problem found. */
     fun parse(text: String): Keymap {
@@ -409,5 +420,32 @@ $bottom
         HELP + "\n" + letters("· w e t y i o", "z s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + PUNCTUATION + ACTION_EXAMPLES,
     )
 
-    val all = listOf(DEFAULT, GERMAN, ENGLISH)
+    val QWERTY_BOTTOM_SPACE = Preset(
+        "QWERTY (bottom space)",
+        HELP + "\n" + """[letters]
+· q w e r i o
+a s t y u l p
+⇧ d f g h j k ⌫
+z x c v b n m
+· 😊/123 ,/.:fixed ␣:move ␣ !/?:fixed ⏎:select
+
+[symbols]
+· ~/^ 1 2 3 @ #
+€/$:fixed + 4 5 6 [/(:fixed ]/):fixed
+⇧ _/- 7 8 9 = `/* ⌫
+>/<:fixed % & 0 |//:fixed "/' :/;
+· 😊/ABC ,/.:fixed ␣:move ␣ !/?:fixed ⏎:select
+
+[keys]
+,/. up-left=" up-right=' down-left=; down-right=:
+!/? up-left=( up-right=) down-left=- down-right=@
+>/< up-right=» down-right=«
+€/$ down-right=₫
+[/( down-right={
+]/) down-right=}
+|// down-right=\
+""" + ACTION_EXAMPLES,
+    )
+
+    val all = listOf(DEFAULT, QWERTY_BOTTOM_SPACE, GERMAN, ENGLISH)
 }

@@ -62,9 +62,10 @@ object Settings {
     val wordChain = Slider("word_chain_ms", "Time allowed between the two flicks", 150, 800, WORD_CHAIN_MS.toInt(), " ms")
     val telex = Toggle("telex", "Vietnamese Telex", true)
     val editingShortcuts = Toggle("editing_shortcuts", "PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard", true)
+    val qwertyKeymap = Toggle("qwerty_keymap", "Use QWERTY Bottom-Space Default Keymap", false)
     val repeatRate = Slider("repeat_rate", "Held delete top speed", 10, 80, REPEAT_RATE_MAX.toInt(), " per second")
 
     val all: List<Setting> = listOf(
-        telex, editingShortcuts, autoCaps, doubleSpace, haptics, theme, background, keyColor, labelColor, spaceColor, enterColor, size, longPress, holdUp,
+        telex, editingShortcuts, qwertyKeymap, autoCaps, doubleSpace, haptics, theme, background, keyColor, labelColor, spaceColor, enterColor, size, longPress, holdUp,
         repeatRate, swipe, dragStep, dragGain, edgeRate, flick, wordDelete, wordMove, wordChain)
 }

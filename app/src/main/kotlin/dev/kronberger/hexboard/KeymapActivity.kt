@@ -15,6 +15,7 @@ import android.widget.Toast
 import dev.kronberger.hexboard.core.KeymapError
 import dev.kronberger.hexboard.core.Keymaps
 import dev.kronberger.hexboard.core.Presets
+import dev.kronberger.hexboard.core.Settings
 
 /**
  * Edit the keymap as text. A preset fills the editor; Save checks the text
@@ -53,7 +54,8 @@ class KeymapActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
-            setText(savedInstanceState?.getString(DRAFT) ?: prefs.keymap ?: Presets.DEFAULT.text)
+            val fallback = Keymaps.defaultPreset(prefs[Settings.qwertyKeymap]).text
+            setText(savedInstanceState?.getString(DRAFT) ?: prefs.keymap ?: fallback)
         }
 
         problem = TextView(this).apply {
@@ -96,7 +98,7 @@ class KeymapActivity : Activity() {
         }
         problem.text = ""
         // The default preset is stored as no keymap, so it follows updates.
-        prefs.keymap = text.takeUnless { Keymaps.isDefault(keymap) }
+        prefs.keymap = text.takeUnless { Keymaps.isDefault(keymap, qwertyDefault = prefs[Settings.qwertyKeymap]) }
         Toast.makeText(this, "Saved. The keyboard uses it the next time it opens.", Toast.LENGTH_SHORT).show()
     }
 

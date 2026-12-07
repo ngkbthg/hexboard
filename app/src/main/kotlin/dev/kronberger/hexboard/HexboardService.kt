@@ -104,9 +104,10 @@ class HexboardService : InputMethodService() {
 
     private val keyboard = Keyboard(Layouts.letters, Layouts.symbols)
 
-    /** The keymap text and shortcut toggle state the keyboard's layers were last built from. */
+    /** The keymap text and toggle states the keyboard's layers were last built from. */
     private var loadedKeymap: String? = null
     private var loadedEditingShortcuts = false
+    private var loadedQwertyKeymap = false
     private var keymapLoaded = false
     /** Fetched again whenever the keyboard opens; see [Prefs.of] on why. */
     private lateinit var prefs: Prefs
@@ -234,11 +235,13 @@ class HexboardService : InputMethodService() {
     private fun loadKeymap() {
         val text = prefs.keymap
         val shortcuts = prefs[Settings.editingShortcuts]
-        if (keymapLoaded && text == loadedKeymap && shortcuts == loadedEditingShortcuts) return
+        val qwerty = prefs[Settings.qwertyKeymap]
+        if (keymapLoaded && text == loadedKeymap && shortcuts == loadedEditingShortcuts && qwerty == loadedQwertyKeymap) return
         keymapLoaded = true
         loadedKeymap = text
         loadedEditingShortcuts = shortcuts
-        val keymap = Keymaps.load(text, editingShortcuts = shortcuts)
+        loadedQwertyKeymap = qwerty
+        val keymap = Keymaps.load(text, editingShortcuts = shortcuts, qwertyDefault = qwerty)
         keyboard.setLayouts(keymap.letters, keymap.symbols)
     }
 

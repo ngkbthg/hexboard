@@ -22,6 +22,7 @@ import android.widget.Switch
 import android.widget.Toast
 import dev.kronberger.hexboard.core.Choice
 import dev.kronberger.hexboard.core.ColorSetting
+import dev.kronberger.hexboard.core.Keymaps
 import dev.kronberger.hexboard.core.Setting
 import dev.kronberger.hexboard.core.Settings
 import dev.kronberger.hexboard.core.Slider
@@ -114,6 +115,22 @@ class SettingsActivity : Activity() {
                     },
                     toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
                     toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V to Select All, Undo, Redo, Cut, Copy, Paste; hold B for Clipboard"),
+                    toggleRow(
+                        Settings.qwertyKeymap,
+                        "Replace the default keymap with QWERTY bottom-space layout & numpad symbols",
+                    ) {
+                        val stored = prefs.keymap ?: return@toggleRow
+                        val parsed = runCatching { Keymaps.parse(stored) }.getOrNull()
+                        if (parsed == null || Keymaps.isDefault(parsed, false) || Keymaps.isDefault(parsed, true)) {
+                            prefs.keymap = null
+                        } else {
+                            Toast.makeText(
+                                this,
+                                "Custom keymap active; pick a default preset in Keymap to switch.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    },
                 ),
             ),
         )
@@ -174,7 +191,7 @@ class SettingsActivity : Activity() {
         is ColorSetting -> colorRow(s)
     }
 
-    private fun toggleRow(t: Toggle, summary: String? = null): View {
+    private fun toggleRow(t: Toggle, summary: String? = null, onToggle: (Boolean) -> Unit = {}): View {
         val switch = Switch(this).apply {
             isChecked = prefs[t]
             isClickable = false
@@ -183,6 +200,7 @@ class SettingsActivity : Activity() {
         return look.row(t.title, summary = summary, end = switch) {
             switch.isChecked = !switch.isChecked
             prefs[t] = switch.isChecked
+            onToggle(switch.isChecked)
         }
     }
 

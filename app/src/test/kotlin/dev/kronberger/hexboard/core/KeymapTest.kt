@@ -169,6 +169,78 @@ class KeymapTest {
         assertTrue(error(default.substringBefore("\n[symbols]")).reason.contains("no [symbols]"))
         assertNull(Keymaps.parse(default.replace("[keys]", "[keys]\n# nothing new")).letters.keys.single { it.face.label == "w" }.longPress)
     }
+
+    @Test
+    fun qwertyBottomSpacePresetParsesAllKeysAndToggleReplacesDefault() {
+        assertEquals("qwerty_keymap", Settings.qwertyKeymap.key)
+        assertEquals(false, Settings.qwertyKeymap.default)
+        assertTrue(Settings.qwertyKeymap in Settings.all)
+        assertTrue(Presets.QWERTY_BOTTOM_SPACE in Presets.all)
+
+        val parsed = Keymaps.parse(Presets.QWERTY_BOTTOM_SPACE.text)
+        val letterTexts = parsed.letters.keys
+            .mapNotNull { (it.face.action as? KeyAction.Text)?.text }
+            .filter { it.length == 1 && it[0] in 'a'..'z' }
+            .sorted()
+        assertEquals(('a'..'z').map { it.toString() }, letterTexts)
+
+        // Check row 0..3 QWERTY letter layout and row 4 bottom space/punct layout.
+        assertEquals("q", parsed.letters[Axial.fromRowCol(0, 1)]?.face?.label)
+        assertEquals("a", parsed.letters[Axial.fromRowCol(1, 0)]?.face?.label)
+        assertEquals("d", parsed.letters[Axial.fromRowCol(2, 1)]?.face?.label)
+        assertEquals("z", parsed.letters[Axial.fromRowCol(3, 0)]?.face?.label)
+        val leftSpace = parsed.letters[Axial.fromRowCol(4, 3)]!!
+        val rightSpace = parsed.letters[Axial.fromRowCol(4, 4)]!!
+        assertEquals(KeyAction.Space, leftSpace.face.action)
+        assertEquals(Sideways.MOVE, leftSpace.sideways)
+        assertEquals(KeyAction.Space, rightSpace.face.action)
+        assertEquals(Sideways.EDIT, rightSpace.sideways)
+        assertEquals(Sideways.SELECT, parsed.letters[Axial.fromRowCol(4, 6)]?.sideways)
+
+        // Check symbols layer digits 0..9, €/$ -> ₫, |// -> \, "/', :/;, #.
+        val digits = parsed.symbols.keys
+            .mapNotNull { (it.face.action as? KeyAction.Text)?.text }
+            .filter { it.length == 1 && it[0].isDigit() }
+            .sorted()
+        assertEquals(('0'..'9').map { it.toString() }, digits)
+        assertEquals("#", parsed.symbols[Axial.fromRowCol(0, 6)]?.face?.label)
+        val euroDollar = parsed.symbols[Axial.fromRowCol(1, 0)]!!
+        assertEquals("€", euroDollar.face.label)
+        assertEquals("$", euroDollar.lower?.label)
+        assertEquals(null, euroDollar.sideways)
+        assertEquals("₫", euroDollar.alternates[Direction.DOWN_RIGHT])
+        assertEquals("\\", parsed.symbols[Axial.fromRowCol(3, 4)]?.alternates[Direction.DOWN_RIGHT])
+        assertEquals("\"", parsed.symbols[Axial.fromRowCol(3, 5)]?.face?.label)
+        assertEquals("'", parsed.symbols[Axial.fromRowCol(3, 5)]?.lower?.label)
+        assertEquals(":", parsed.symbols[Axial.fromRowCol(3, 6)]?.face?.label)
+        assertEquals(";", parsed.symbols[Axial.fromRowCol(3, 6)]?.lower?.label)
+
+        // Round-trip via write -> parse preserves exact keys.
+        val rewritten = Keymaps.parse(Keymaps.write(parsed))
+        assertEquals(parsed.letters.keys, rewritten.letters.keys)
+        assertEquals(parsed.symbols.keys, rewritten.symbols.keys)
+
+        // Toggle ON vs OFF replaces default keymap and works cleanly with PC editing shortcuts.
+        val qwertyNoShortcuts = Keymaps.load(null, editingShortcuts = false, qwertyDefault = true)
+        assertEquals(parsed.letters.keys, qwertyNoShortcuts.letters.keys)
+        assertEquals(parsed.symbols.keys, qwertyNoShortcuts.symbols.keys)
+        assertTrue(Keymaps.isDefault(qwertyNoShortcuts, qwertyDefault = true))
+        assertEquals(false, Keymaps.isDefault(qwertyNoShortcuts, qwertyDefault = false))
+
+        val qwertyWithShortcuts = Keymaps.load(null, editingShortcuts = true, qwertyDefault = true)
+        assertEquals("q", qwertyWithShortcuts.letters[Axial.fromRowCol(0, 1)]?.face?.label)
+        assertEquals("selectall", qwertyWithShortcuts.letters.keys.single { it.face.label == "a" }.longPress)
+        assertEquals("undo", qwertyWithShortcuts.letters.keys.single { it.face.label == "z" }.longPress)
+        assertEquals("redo", qwertyWithShortcuts.letters.keys.single { it.face.label == "y" }.longPress)
+        assertEquals("cut", qwertyWithShortcuts.letters.keys.single { it.face.label == "x" }.longPress)
+        assertEquals("copy", qwertyWithShortcuts.letters.keys.single { it.face.label == "c" }.longPress)
+        assertEquals("paste", qwertyWithShortcuts.letters.keys.single { it.face.label == "v" }.longPress)
+        assertEquals("clipboard", qwertyWithShortcuts.letters.keys.single { it.face.label == "b" }.longPress)
+
+        // Explicit custom keymap still overrides qwertyDefault.
+        val customLoaded = Keymaps.load(Presets.GERMAN.text, editingShortcuts = true, qwertyDefault = true)
+        assertEquals("z", customLoaded.letters[Axial.fromRowCol(0, 4)]?.face?.label)
+    }
 }
 
 /** The layers as they were defined in Kotlin before keymaps were text. */

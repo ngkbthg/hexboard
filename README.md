@@ -72,6 +72,11 @@ the cursor, and make the layout your own.
   direction, or placed directly as a key face. Explicit `[keys]` rules always
   override the Settings defaults (see the commented examples inside the keymap
   editor).
+- **QWERTY Bottom-Space Keymap Toggle:** Open **Hexboard (debug)** → toggle
+  **Use QWERTY Bottom-Space Default Keymap** to replace the default honeycomb
+  with a QWERTY bottom-space letter layer and numpad symbols layer (with `₫`
+  on `€/$` down-right). Also available as the **QWERTY (bottom space)** preset
+  in the keymap text editor.
 
 ## Install
 
