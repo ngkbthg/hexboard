@@ -16,10 +16,11 @@ data class TelexEdit(
  *
  * Supports:
  * - Vowel & consonant modifiers (`aa->â`, `aw->ă`, `ee->ê`, `oo->ô`, `ow->ơ`, `uw->ư`, `dd->đ`)
- * - Standalone `w` (`w->ư`, `tw->tư`, `giw->giư`) and compound `uo+w` (`ươ`)
- * - Free tone placement (`s/f/r/x/j/z`) anywhere in the syllable
+ * - Strict vowel-modifier `w` (`a+w->ă`, `o+w->ơ`, `u+w->ư`, `uo+w->ươ`) — standalone `w` stays `w`
+ * - Free tone placement (`s/f/r/x/j/z`) anywhere in the syllable with dynamic tone re-anchoring
  * - Modern orthography (`modernTone = true`, e.g., `hoà`, `khoẻ`, `thuý`) and traditional (`false`)
- * - Double-key undo/revert (`aaa->aa`, `ass->as`, `ww->w`, `uoww->uow`) and auto-restore for English words
+ * - Double-key undo/revert (`aaa->aa`, `ass->as`, `aww->aw`, `uoww->uow`) and English auto-restore
+ * - Context hydration ([hydrate]) for backspace-re-entry and cursor repositioning
  * - Full per-character case preservation and mid-word backspace synchronization
  */
 class TelexEngine(var modernTone: Boolean = true) {
@@ -39,8 +40,8 @@ class TelexEngine(var modernTone: Boolean = true) {
     private val raw = mutableListOf<Pair<Char, Int>>()
     private var disabled = false
     private var transformed = false
+    private var hydrated = false
     private var compoundUoHorn = false
-    private val standaloneWIndices = mutableSetOf<Int>()
 
     /** Current uncommitted word buffer as a Unicode NFC string. */
     val currentWord: String
@@ -52,8 +53,31 @@ class TelexEngine(var modernTone: Boolean = true) {
         raw.clear()
         disabled = false
         transformed = false
+        hydrated = false
         compoundUoHorn = false
-        standaloneWIndices.clear()
+    }
+
+    /**
+     * Hydrate the engine from an existing committed [word] immediately before the cursor
+     * (e.g., after backspacing over a space or moving the cursor back to the end of a word).
+     */
+    fun hydrate(word: String) {
+        reset()
+        if (word.isEmpty()) return
+        for (ch in word) {
+            buffer.add(ch)
+            raw.add(ch to buffer.lastIndex)
+        }
+        hydrated = true
+        transformed = word.any {
+            it == 'đ' || it == 'Đ' ||
+                (vowelInfo(it)?.let { v -> v.shape != VowelShape.NONE || v.tone != Tone.NONE } == true)
+        }
+        val (vStart, vEnd) = splitSyllable()
+        compoundUoHorn = vEnd - vStart >= 2 &&
+            vowelInfo(buffer[vStart])?.let { it.base == 'u' && it.shape == VowelShape.HORN } == true &&
+            vowelInfo(buffer[vStart + 1])?.let { it.base == 'o' && it.shape == VowelShape.HORN } == true
+        disabled = !isValidVietnamesePrefix()
     }
 
     /**
@@ -65,7 +89,6 @@ class TelexEngine(var modernTone: Boolean = true) {
         val removedIdx = buffer.lastIndex
         buffer.removeAt(removedIdx)
         raw.removeAll { it.second >= removedIdx }
-        standaloneWIndices.remove(removedIdx)
         if (buffer.isEmpty()) {
             reset()
         } else {
@@ -91,6 +114,18 @@ class TelexEngine(var modernTone: Boolean = true) {
     /** Process a single typed character and return the minimal differential edit. */
     fun processChar(ch: Char): TelexEdit {
         if (ch !in 'a'..'z' && ch !in 'A'..'Z') {
+            if (!disabled && !hydrated && transformed && buffer.isNotEmpty()) {
+                val (vStart, vEnd) = splitSyllable()
+                if (vEnd > vStart && vowelCluster(vStart, vEnd) in INCOMPLETE_VOWELS) {
+                    val oldText = currentWord
+                    val restored = buildString(raw.size + 1) {
+                        raw.forEach { append(it.first) }
+                        append(ch)
+                    }
+                    reset()
+                    return diffEdit(oldText, restored)
+                }
+            }
             reset()
             return TelexEdit(0, ch.toString())
         }
@@ -156,8 +191,8 @@ class TelexEngine(var modernTone: Boolean = true) {
             }
         }
 
-        // 3. Horn / Breve / Standalone ư: w.
-        if (c == 'w') {
+        // 3. Strict vowel-modifier w: a->ă, o->ơ, u->ư, uo->ươ (never standalone w->ư).
+        if (c == 'w' && vEnd > vStart) {
             val cluster = vowelCluster(vStart, vEnd)
             // 3a. Transform existing vowel(s).
             when (cluster) {
@@ -222,20 +257,7 @@ class TelexEngine(var modernTone: Boolean = true) {
                 }
             }
 
-            // 3b. Revert existing standalone ư, compound ươ, or horn/breve.
-            if (standaloneWIndices.isNotEmpty()) {
-                val sIdx = standaloneWIndices.max()
-                if (sIdx in buffer.indices) {
-                    val isUpper = buffer[sIdx].isUpperCase()
-                    buffer[sIdx] = if (isUpper) 'W' else 'w'
-                    if (sIdx != buffer.lastIndex) {
-                        buffer.add(ch)
-                    }
-                    standaloneWIndices.clear()
-                    disabled = true
-                    return diffEdit(oldText, currentWord)
-                }
-            }
+            // 3b. Revert existing compound ươ or horn/breve on double w.
             if (
                 compoundUoHorn &&
                 vEnd - vStart >= 2 &&
@@ -257,18 +279,6 @@ class TelexEngine(var modernTone: Boolean = true) {
                 applyShape(existingHornOrBreve, VowelShape.NONE)
                 buffer.add(ch)
                 disabled = true
-                return diffEdit(oldText, currentWord)
-            }
-
-            // 3c. Standalone w -> ư (or gi + w -> giư).
-            val initialLower = lowercaseSlice(0, vStart)
-            val bufferLower = lowercaseSlice(0, buffer.size)
-            if ((vEnd == vStart && canPrecedeStandaloneU(initialLower)) || bufferLower == "gi") {
-                buffer.add(if (ch.isUpperCase()) 'Ư' else 'ư')
-                val idx = buffer.lastIndex
-                standaloneWIndices.add(idx)
-                raw.add(ch to idx)
-                transformed = true
                 return diffEdit(oldText, currentWord)
             }
         }
@@ -314,10 +324,9 @@ class TelexEngine(var modernTone: Boolean = true) {
         repositionTone()
 
         if (!isValidVietnamesePrefix()) {
-            if (transformed) {
+            if (transformed && !hydrated) {
                 buffer.clear()
                 raw.forEach { buffer.add(it.first) }
-                standaloneWIndices.clear()
                 compoundUoHorn = false
             }
             disabled = true
@@ -427,9 +436,6 @@ class TelexEngine(var modernTone: Boolean = true) {
         return true
     }
 
-    private fun canPrecedeStandaloneU(initialLower: String): Boolean =
-        initialLower.isEmpty() || (initialLower in VALID_INITIALS && initialLower !in NO_STANDALONE_U_INITIALS)
-
     private fun applyShape(idx: Int, shape: VowelShape) {
         val info = vowelInfo(buffer[idx]) ?: return
         buffer[idx] = encodeVowel(info.base, shape, info.tone, info.upper)
@@ -472,34 +478,33 @@ class TelexEngine(var modernTone: Boolean = true) {
         )
     }
 
-    private companion object {
-        val D_CHARS = setOf('d', 'D', 'đ', 'Đ')
-        val TONE_KEYS = setOf('s', 'f', 'r', 'x', 'j', 'z')
-        val MODERN_SECOND_VOWEL_PAIRS = setOf("oa", "oe", "uy")
+    companion object {
+        private val D_CHARS = setOf('d', 'D', 'đ', 'Đ')
+        private val TONE_KEYS = setOf('s', 'f', 'r', 'x', 'j', 'z')
+        private val MODERN_SECOND_VOWEL_PAIRS = setOf("oa", "oe", "uy")
 
-        val VALID_INITIALS = setOf(
+        private val VALID_INITIALS = setOf(
             "b", "c", "ch", "d", "đ", "g", "gh", "gi", "h", "k", "kh", "l", "m",
             "n", "ng", "ngh", "nh", "p", "ph", "qu", "r", "s", "t", "th", "tr", "v", "x",
         )
-        val VALID_INITIAL_PREFIXES = VALID_INITIALS + "q"
-        val NO_STANDALONE_U_INITIALS = setOf("q", "qu", "k", "gh", "ngh")
+        private val VALID_INITIAL_PREFIXES = VALID_INITIALS + "q"
 
-        val VALID_CODAS = setOf("c", "ch", "m", "n", "ng", "nh", "p", "t")
-        val STOP_CODAS = setOf("c", "ch", "p", "t")
+        private val VALID_CODAS = setOf("c", "ch", "m", "n", "ng", "nh", "p", "t")
+        private val STOP_CODAS = setOf("c", "ch", "p", "t")
 
-        val VALID_CIRCUMFLEX_CLUSTERS = setOf(
+        private val VALID_CIRCUMFLEX_CLUSTERS = setOf(
             "â", "uâ", "âu", "ây", "uây",
             "ê", "êu", "iê", "iêu", "yê", "yêu", "uê", "uyê",
             "ô", "ôi", "uô", "uôi",
         )
 
-        val CLOSED_ALLOWED_VOWELS = setOf(
+        private val CLOSED_ALLOWED_VOWELS = setOf(
             "a", "â", "ă", "e", "ê", "i", "o", "ô", "ơ", "u", "ư", "y",
             "oa", "oe", "uy", "oă", "uâ", "ua",
             "ie", "iê", "ye", "yê", "ue", "uê", "uo", "uô", "ươ", "ưo", "uye", "uyê",
         )
 
-        val OPEN_ONLY_VOWELS = setOf(
+        private val OPEN_ONLY_VOWELS = setOf(
             "ai", "ao", "au", "ay", "âu", "ây",
             "eo", "eu", "êu",
             "ia", "iu",
@@ -512,7 +517,12 @@ class TelexEngine(var modernTone: Boolean = true) {
             "uya", "uyu",
         )
 
-        val ALL_VALID_VOWELS = CLOSED_ALLOWED_VOWELS + OPEN_ONLY_VOWELS
+        private val INCOMPLETE_VOWELS = setOf(
+            "ue", "ie", "ye", "uo", "ưo", "uye", "eu", "uu",
+            "ieu", "yeu", "uoi", "uou", "ưoi", "ưou",
+        )
+
+        private val ALL_VALID_VOWELS = CLOSED_ALLOWED_VOWELS + OPEN_ONLY_VOWELS
 
         private val CHAR_TO_INFO: Map<Char, VowelInfo>
         private val KEY_TO_CHAR: Map<Int, Char>
@@ -550,6 +560,10 @@ class TelexEngine(var modernTone: Boolean = true) {
             CHAR_TO_INFO = charToInfo
             KEY_TO_CHAR = keyToChar
         }
+
+        /** Whether [ch] is a Latin or Vietnamese word letter tracked by Telex context-sync. */
+        fun isWordChar(ch: Char): Boolean =
+            ch in 'a'..'z' || ch in 'A'..'Z' || ch in D_CHARS || ch in CHAR_TO_INFO
 
         private fun packKey(base: Char, shape: VowelShape, tone: Tone, upper: Boolean): Int =
             (base.code shl 8) or (shape.ordinal shl 4) or (tone.ordinal shl 1) or (if (upper) 1 else 0)

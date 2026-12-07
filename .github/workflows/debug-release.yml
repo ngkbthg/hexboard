@@ -39,17 +39,18 @@ jobs:
           cat <<'EOF' > release-notes.md
           ### Vietnamese Telex Support for Hexboard
 
-          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) integrated into Hexboard's IME without altering the hexagonal layout, hit-testing, or gestures.
+          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) with `InputConnection` context-sync (`TelexInputController`) integrated into Hexboard without altering the hexagonal layout, hit-testing, or gestures.
 
           #### Highlights
-          - **Modifiers:** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `dd → đ`, standalone `w → ư`, and compound `uo + w → ươ` (`nước`, `tươi`, `được`, `quơ`).
-          - **Free Tone Placement & Modern Orthography:** `s/f/r/x/j/z` anywhere in the syllable with *Kiểu mới* tone rules (`hoà`, `khoẻ`, `thuý`, `mía`, `mùa`, `tiếng`, `quà`, `già`, `giữa`, `gìn`, `ngoài`, `tuyển`, `rượu`).
-          - **English-Friendly Typing:** Double-key undo/revert (`aaa → aa`, `ass → as`, `off → of`, `wwindow → window`) and automatic raw-ASCII restore for invalid Vietnamese syllables (`good`, `window`, `world`, `left`, `text`).
-          - **Case Preservation & Backspace Sync:** Exact per-character casing (`DD → Đ`, `VIETJ → VIỆT`, `HOAF → HOÀ`) and mid-word backspace / swipe-delete synchronization.
+          - **Modifiers (Strict `w`):** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `dd → đ`, and compound `uo + w → ươ` (`nước`, `tươi`, `được`, `quơ`). `w` only acts as a vowel modifier when an eligible `a/o/u` exists (`w`, `tw`, `web`, `win`, `word`, `window` stay untouched).
+          - **Context-Sync & Cursor Re-entry:** Hydrates the preceding word from `InputConnection` so space → backspace → tone/modifier (`an ` + BS + `s` → `án`, `tuoi ` + BS + `w` → `tươi`) and moving the cursor back to the end of a word work seamlessly without breaking mid-word edits.
+          - **Free Tone Placement & Modern Orthography:** `s/f/r/x/j/z` anywhere in the syllable with *Kiểu mới* tone rules (`hoà`, `khoẻ`, `thuý`, `mía`, `mùa`, `tiếng`, `quà`, `già`, `giữa`, `gìn`, `ngoài`, `tuyển`, `rượu`), automatic tone replacement (`toán` + `f` → `toàn`), `z` tone removal (`toán` + `z` → `toan`), and tone re-anchoring (`nuocs` + `w` → `nước`).
+          - **English-Friendly Typing & Safety:** Double-key undo/revert (`aaa → aa`, `ass → as`, `off → of`, `uoww → uow`) and automatic raw-ASCII guard for English/non-Vietnamese words, URLs, and emails (`good`, `class`, `window`, `script`, `linux`, `android`, `hexboard`, `http://`, `user@email.com`).
+          - **Case Preservation & Deletion Sync:** Exact per-character casing (`DD → Đ`, `VIETJ → VIỆT`, `HOAF → HOÀ`) and mid-word backspace / selection delete / swipe-delete synchronization.
           - **Toggle:** Open **Hexboard (debug)** → toggle **Vietnamese Telex** on the main settings screen (ON by default; automatically bypassed in password and email fields).
 
           #### Verification
-          - 190 / 190 JVM unit tests passing (including 37 test cases in `TelexEngineTest`).
+          - Verified by `TelexEngineTest` and mocked `InputConnection` integration tests (`ImeTelexIntegrationTest`) alongside all existing Hexboard unit tests.
           - Debug APK signed with Hexboard's debug keystore (installs side-by-side as **Hexboard (debug)**).
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

@@ -61,7 +61,42 @@ class TelexEngineTest {
         assertEquals("tư", type("tuw"))
     }
 
-    // 2. dd -> đ and free-position d
+    @Test
+    fun freePositionWModifiesAOUWithCoda() {
+        assertEquals("ăn", type("anw"))
+        assertEquals("ơn", type("onw"))
+        assertEquals("ưn", type("unw"))
+        assertEquals("tắm", type("tamsw"))
+        assertEquals("lớn", type("lonsw"))
+        assertEquals("đừng", type("ddungwf"))
+    }
+
+    // 2. Strict vowel-modifier w (NO standalone w -> ư)
+    @Test
+    fun standaloneWStaysLiteralW() {
+        assertEquals("w", type("w"))
+        assertEquals("W", type("W"))
+        assertEquals("tw", type("tw"))
+        assertEquals("Tw", type("Tw"))
+        assertEquals("TW", type("TW"))
+        assertEquals("giw", type("giw"))
+    }
+
+    @Test
+    fun englishWordsWithWAreNeverConvertedToUHorn() {
+        assertEquals("web", type("web"))
+        assertEquals("win", type("win"))
+        assertEquals("word", type("word"))
+        assertEquals("www", type("www"))
+        assertEquals("window", type("window"))
+        assertEquals("Window", type("Window"))
+        assertEquals("water", type("water"))
+        assertEquals("new", type("new"))
+        assertEquals("view", type("view"))
+        assertEquals("wow", type("wow"))
+    }
+
+    // 3. dd -> đ and free-position d
     @Test
     fun ddTransformsToStrokeD() {
         assertEquals("đ", type("dd"))
@@ -72,6 +107,7 @@ class TelexEngineTest {
     @Test
     fun freePositionDdTransformsInitialD() {
         assertEquals("đang", type("dangd"))
+        assertEquals("được", type("dduocjw"))
         assertEquals("được", type("duocjdw"))
         assertEquals("được", type("duowcjd"))
     }
@@ -84,34 +120,31 @@ class TelexEngineTest {
         assertEquals("độ", type("ddooj"))
     }
 
-    // 3. Standalone w -> ư
-    @Test
-    fun standaloneWTurnsIntoUHorn() {
-        assertEquals("ư", type("w"))
-        assertEquals("Ư", type("W"))
-        assertEquals("tư", type("tw"))
-        assertEquals("Tư", type("Tw"))
-        assertEquals("TƯ", type("TW"))
-    }
-
-    @Test
-    fun standaloneWAfterGi() {
-        assertEquals("giữ", type("giwx"))
-        assertEquals("giữa", type("giwax"))
-    }
-
-    // 4. Compound ươ
+    // 4. Compound ươ and tone re-anchoring
     @Test
     fun compoundUoWProducesBothHorns() {
         assertEquals("nước", type("nuowcs"))
+        assertEquals("nươc", type("nuocw"))
+        assertEquals("nước", type("nuocws"))
         assertEquals("tươi", type("tuowi"))
         assertEquals("tươi", type("tuwowi"))
         assertEquals("tươi", type("tuoiw"))
         assertEquals("được", type("dduocjw"))
+        assertEquals("dược", type("duocjw"))
         assertEquals("được", type("dduowcj"))
         assertEquals("trường", type("truowngf"))
         assertEquals("rượu", type("ruouwj"))
         assertEquals("hươu", type("huouw"))
+    }
+
+    @Test
+    fun toneReanchorsAutomaticallyWhenWOrCodaFollows() {
+        assertEquals("nước", type("nuocsw"))
+        assertEquals("nước", type("nuoswc"))
+        assertEquals("tưới", type("tuosiw"))
+        assertEquals("được", type("dduocjw"))
+        assertEquals("hoà", type("hofa"))
+        assertEquals("già", type("gifa"))
     }
 
     @Test
@@ -142,7 +175,7 @@ class TelexEngineTest {
         assertEquals("dược", type("duoowcj"))
     }
 
-    // 6. All 5 tone marks, replacement, and removal
+    // 6. Tone marks, replacement, removal
     @Test
     fun allFiveToneMarks() {
         assertEquals("á", type("as"))
@@ -154,6 +187,7 @@ class TelexEngineTest {
 
     @Test
     fun toneReplacementOverridesExistingTone() {
+        assertEquals("toàn", type("toansf"))
         assertEquals("cà", type("casf"))
         assertEquals("bán", type("banfs"))
         assertEquals("mẹ", type("mesj"))
@@ -161,9 +195,9 @@ class TelexEngineTest {
 
     @Test
     fun toneRemovalWithZ() {
+        assertEquals("toan", type("toansz"))
         assertEquals("ca", type("casz"))
         assertEquals("viêt", type("vieetjz"))
-        assertEquals("qu", type("qu"))
         assertEquals("quiz", type("quiz"))
     }
 
@@ -184,8 +218,6 @@ class TelexEngineTest {
         assertEquals("tiếng", type("tienges"))
         assertEquals("muốn", type("muoons"))
         assertEquals("muốn", type("muosno"))
-        assertEquals("hoà", type("hofa"))
-        assertEquals("già", type("gifa"))
     }
 
     // 8. Modern orthography (Kiểu mới) vs Traditional
@@ -208,6 +240,7 @@ class TelexEngineTest {
         assertEquals("quyển", type("quyeenr"))
         assertEquals("già", type("giaf"))
         assertEquals("giữa", type("giuwax"))
+        assertEquals("giữa", type("giuaxw"))
         assertEquals("gìn", type("gifn"))
         assertEquals("gì", type("gif"))
         assertEquals("giếng", type("gieengs"))
@@ -276,7 +309,7 @@ class TelexEngineTest {
         assertEquals("dd", type("ddd"))
         assertEquals("bên", type("been"))
         assertEquals("been", type("beeen"))
-        assertEquals("beeen", type("beeeen"))
+        assertEquals("test", type("tesst"))
         assertEquals("good", type("goood"))
         assertEquals("xoong", type("xooong"))
     }
@@ -293,26 +326,14 @@ class TelexEngineTest {
     }
 
     @Test
-    fun doubleKeyRevertsStandaloneWAndEnglishWWords() {
-        assertEquals("w", type("ww"))
-        assertEquals("W", type("Ww"))
-        assertEquals("tw", type("tww"))
-        assertEquals("waw", type("waw"))
-        assertEquals("window", type("wwindow"))
-        assertEquals("Window", type("Wwindow"))
-    }
-
-    @Test
     fun englishWordsAutoRestoreWithoutManualRevert() {
         assertEquals("good", type("good"))
         assertEquals("Good", type("Good"))
         assertEquals("GOOD", type("GOOD"))
         assertEquals("add", type("add"))
-        assertEquals("window", type("window"))
-        assertEquals("Window", type("Window"))
+        assertEquals("class", type("class"))
         assertEquals("book", type("book"))
         assertEquals("world", type("world"))
-        assertEquals("water", type("water"))
         assertEquals("left", type("left"))
         assertEquals("soft", type("soft"))
         assertEquals("text", type("text"))
@@ -321,6 +342,26 @@ class TelexEngineTest {
         assertEquals("hello", type("hello"))
         assertEquals("floor", type("floor"))
         assertEquals("java", type("java"))
+    }
+
+    @Test
+    fun nonVietnameseTechTermsAndUrlsStayUntouched() {
+        assertEquals("script", type("script"))
+        assertEquals("linux", type("linux"))
+        assertEquals("android", type("android"))
+        assertEquals("hexboard", type("hexboard"))
+        assertEquals("http://example.com", type("http://example.com"))
+        assertEquals("user@email.com", type("user@email.com"))
+        assertEquals("use ", type("use "))
+    }
+
+    @Test
+    fun incompleteVowelRestoreDoesNotMangleValidVietnameseWords() {
+        assertEquals("việt ", type("vieetj "))
+        assertEquals("học ", type("hocj "))
+        assertEquals("tươi ", type("tuoiw "))
+        assertEquals("viet ", type("viet "))
+        assertEquals("tuoi ", type("tuoi "))
     }
 
     @Test
@@ -355,10 +396,71 @@ class TelexEngineTest {
         assertEquals("AS", type("ASS"))
     }
 
-    // 11. Backspace mid-word
+    // 11. Hydration (context-sync)
+    @Test
+    fun hydrateAllowsToneOrModifierAfterReEntry() {
+        val engine = TelexEngine()
+        engine.hydrate("an")
+        assertEquals("án", "an".dropLast(2) + applyOnly(engine, "s", "an"))
+
+        engine.hydrate("viet")
+        assertEquals("việt", applyOnly(engine, "ej", "viet"))
+
+        engine.hydrate("VIET")
+        assertEquals("VIỆT", applyOnly(engine, "ej", "VIET"))
+
+        engine.hydrate("Viet")
+        assertEquals("Viêt", applyOnly(engine, "e", "Viet"))
+
+        engine.hydrate("tuoi")
+        assertEquals("tươi", applyOnly(engine, "w", "tuoi"))
+    }
+
+    @Test
+    fun hydrateSupportsToneReplacementAndRemoval() {
+        val engine = TelexEngine()
+        engine.hydrate("toán")
+        assertEquals("toàn", applyOnly(engine, "f", "toán"))
+
+        engine.hydrate("toán")
+        assertEquals("toan", applyOnly(engine, "z", "toán"))
+
+        engine.hydrate("họ")
+        assertEquals("hoj", applyOnly(engine, "j", "họ"))
+
+        engine.hydrate("tiến")
+        assertEquals("tiếng", applyOnly(engine, "g", "tiến"))
+    }
+
+    @Test
+    fun hydrateKeepsEnglishAndRevertedWordsDisabled() {
+        val engine = TelexEngine()
+        engine.hydrate("good")
+        assertEquals("goods", applyOnly(engine, "s", "good"))
+
+        engine.hydrate("aa")
+        assertEquals("aas", applyOnly(engine, "s", "aa"))
+
+        engine.hydrate("off")
+        assertEquals("offf", applyOnly(engine, "f", "off"))
+
+        engine.hydrate("tw")
+        assertEquals("tws", applyOnly(engine, "s", "tw"))
+    }
+
+    @Test
+    fun hydrateCompoundUoHornRevertsCleanlyOnDoubleW() {
+        val engine = TelexEngine()
+        engine.hydrate("tươi")
+        assertEquals("tuoiw", applyOnly(engine, "w", "tươi"))
+    }
+
+    // 12. Backspace mid-word
     @Test
     fun backspaceMidWordUpdatesBufferCleanly() {
         assertEquals("viện", typeWithBackspace(listOf("vieetj", "<BS>", "n")))
+        assertEquals("tiếng", typeWithBackspace(listOf("tieengs", "<BS>", "g")))
+        assertEquals("tiế", typeWithBackspace(listOf("tieengs", "<BS>", "<BS>")))
         assertEquals("hoá", typeWithBackspace(listOf("hoaf", "<BS>", "as")))
         assertEquals("d", typeWithBackspace(listOf("dd", "<BS>", "d")))
         assertEquals("goof", typeWithBackspace(listOf("good", "<BS>", "f")))
@@ -380,11 +482,10 @@ class TelexEngineTest {
     @Test
     fun backspaceAfterToneRepositioningKeepsRawConsistent() {
         val engine = TelexEngine()
-        // v-i-e-j-t -> viẹt (tone moved from i to e), BS deletes t, BS deletes ẹ -> vi
         assertEquals("vib", typeWithBackspace(listOf("viejt", "<BS>", "<BS>", "b"), engine))
     }
 
-    // 12. Word boundaries, punctuation, sentences, and processText
+    // 13. Word boundaries, punctuation, processText, diffs, isWordChar
     @Test
     fun sentencesAndPunctuationResetWordBuffer() {
         assertEquals("Xin chào thế giới!", type("Xin chaof thees giowis!"))
@@ -425,5 +526,104 @@ class TelexEngineTest {
         engine.reset()
         assertEquals("", engine.currentWord)
         assertEquals("đá", type("ddas", engine))
+    }
+
+    @Test
+    fun isWordCharRecognizesLatinAndVietnameseLettersOnly() {
+        assertTrue(TelexEngine.isWordChar('a'))
+        assertTrue(TelexEngine.isWordChar('Z'))
+        assertTrue(TelexEngine.isWordChar('đ'))
+        assertTrue(TelexEngine.isWordChar('Đ'))
+        assertTrue(TelexEngine.isWordChar('ệ'))
+        assertTrue(TelexEngine.isWordChar('Ư'))
+        assertFalse(TelexEngine.isWordChar(' '))
+        assertFalse(TelexEngine.isWordChar('\n'))
+        assertFalse(TelexEngine.isWordChar('.'))
+        assertFalse(TelexEngine.isWordChar('@'))
+        assertFalse(TelexEngine.isWordChar('0'))
+        assertFalse(TelexEngine.isWordChar('ä'))
+    }
+
+    @Test
+    fun capitalizationWithMixedToneAndHornPlacement() {
+        assertEquals("TƯƠI", type("TUOWI"))
+        assertEquals("Tươi", type("Tuowi"))
+        assertEquals("NƯỚC", type("NUOWCS"))
+        assertEquals("Nước", type("Nuowcs"))
+        assertEquals("NƯỚC", type("NUOCSW"))
+    }
+
+    @Test
+    fun uppercaseHydrationPreservesCaps() {
+        val engine = TelexEngine()
+        engine.hydrate("HỌC")
+        assertEquals("HỌ", applyOnly(engine, "", "HỌC").also {
+            assertTrue(engine.handleBackspace())
+        }.dropLast(1))
+
+        engine.hydrate("HỌC")
+        assertEquals("HÓC", applyOnly(engine, "s", "HỌC"))
+
+        engine.hydrate("HỌC")
+        assertEquals("HOC", applyOnly(engine, "z", "HỌC"))
+    }
+
+    @Test
+    fun repeatedBackspaceAcrossTransformedSyllableWalksDownCleanly() {
+        val engine = TelexEngine()
+        assertEquals("tiếng", type("tieengs", engine))
+        assertTrue(engine.handleBackspace())
+        assertEquals("tiến", engine.currentWord)
+        assertTrue(engine.handleBackspace())
+        assertEquals("tiế", engine.currentWord)
+        assertTrue(engine.handleBackspace())
+        assertEquals("ti", engine.currentWord)
+        assertTrue(engine.handleBackspace())
+        assertEquals("t", engine.currentWord)
+        assertTrue(engine.handleBackspace())
+        assertEquals("", engine.currentWord)
+        assertFalse(engine.handleBackspace())
+    }
+
+    @Test
+    fun giInitialWithAndWithoutFollowingVowel() {
+        assertEquals("gì", type("gif"))
+        assertEquals("già", type("gifa"))
+        assertEquals("giữa", type("giuwax"))
+        assertEquals("giếng", type("giengse"))
+    }
+
+    @Test
+    fun quInitialPreventsCircumflexOnU() {
+        assertEquals("quô", type("quoo"))
+        assertEquals("quơ", type("quow"))
+        assertEquals("quý", type("quys"))
+    }
+
+    @Test
+    fun doubleKeyRevertInSentenceDoesNotAffectNextWord() {
+        assertEquals("good việt of toán", type("good vieetj off toans"))
+        assertEquals("off ánh", type("offf anhs"))
+    }
+
+    @Test
+    fun emptyHydrationResetsEngine() {
+        val engine = TelexEngine()
+        type("vieetj", engine)
+        engine.hydrate("")
+        assertEquals("", engine.currentWord)
+        assertEquals("an", type("an", engine))
+    }
+
+    private fun applyOnly(engine: TelexEngine, suffix: String, initialWord: String): String {
+        val editor = StringBuilder(initialWord)
+        for (ch in suffix) {
+            val edit = engine.processChar(ch)
+            if (edit.deleteCount > 0) {
+                editor.delete(editor.length - edit.deleteCount, editor.length)
+            }
+            editor.append(edit.insertText)
+        }
+        return editor.toString()
     }
 }
