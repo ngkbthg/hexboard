@@ -25,6 +25,7 @@ import dev.kronberger.hexboard.core.Keymaps
 import dev.kronberger.hexboard.core.Layouts
 import dev.kronberger.hexboard.core.Recall
 import dev.kronberger.hexboard.core.Settings
+import dev.kronberger.hexboard.core.TelexEngine
 import dev.kronberger.hexboard.core.clusterEnd
 import dev.kronberger.hexboard.core.clusterStart
 import dev.kronberger.hexboard.core.parseEmojiAsset
@@ -36,6 +37,7 @@ class HexboardService : InputMethodService() {
 
     private val cursor = Cursor()
     private val recall = Recall()
+    private val telex = TelexEngine()
 
     /**
      * A scrub in progress: the selection's end it grows back from, the text
@@ -142,6 +144,7 @@ class HexboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        telex.reset()
         prefs = Prefs.of(this)
         loadKeymap()
         // Numbers, phone numbers and dates start on the layer with digits.
@@ -162,6 +165,11 @@ class HexboardService : InputMethodService() {
         view?.configure(prefs)
         applyPalette(paletteFor(prefs, resources))
         updateCaps()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        telex.reset()
     }
 
     private fun applyPalette(p: Palette) {
@@ -217,6 +225,7 @@ class HexboardService : InputMethodService() {
         cursor.reset(attribute.initialSelStart, attribute.initialSelEnd)
         previewFrom = -1
         recall.clear()
+        telex.reset()
         lastWasSpace = false
         scrub = null
         restore = null
@@ -232,6 +241,7 @@ class HexboardService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (cursor.reported(newSelStart, newSelEnd)) {
             recall.clear()
+            telex.reset()
             lastWasSpace = false
             updateCaps()
         }
@@ -244,6 +254,7 @@ class HexboardService : InputMethodService() {
             KeyAction.Space -> if (!(lastWasSpace && periodForSpace(ic))) type(ic, " ")
             KeyAction.Enter -> {
                 recall.clear()
+                telex.reset()
                 val editorAction = editorAction(currentInputEditorInfo)
                 if (editorAction != null) {
                     ic.performEditorAction(editorAction)
@@ -294,6 +305,7 @@ class HexboardService : InputMethodService() {
         val before = ic.getTextBeforeCursor(2, 0) ?: return false
         if (!periodForDoubleSpace(before)) return false
         recall.clear()
+        telex.reset()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(1, 0)
         ic.commitText(". ", 1)
@@ -302,13 +314,46 @@ class HexboardService : InputMethodService() {
         return true
     }
 
+    private fun telexEnabled(): Boolean {
+        if (!prefs[Settings.telex] || inPassword()) return false
+        val variation = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
+        return variation !in NO_TELEX_VARIATIONS
+    }
+
     private fun type(ic: InputConnection, text: String) {
         recall.clear()
         // Committing replaces any provisional text, so count from where it started.
-        val from = if (previewFrom >= 0) previewFrom else cursor.start
+        val hadPreview = previewFrom >= 0
+        val from = if (hadPreview) previewFrom else cursor.start
         previewFrom = -1
-        ic.commitText(text, 1)
-        if (cursor.known) cursor.movedBySelf(from + text.length)
+        if (!telexEnabled()) {
+            telex.reset()
+            ic.commitText(text, 1)
+            if (cursor.known) cursor.movedBySelf(from + text.length)
+            return
+        }
+        if (cursor.known && cursor.start != cursor.end) {
+            telex.reset()
+        }
+        val edit = telex.processText(text)
+        if (edit.deleteCount == 0) {
+            ic.commitText(edit.insertText, 1)
+        } else if (cursor.known) {
+            ic.beginBatchEdit()
+            if (hadPreview) {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+            }
+            ic.deleteSurroundingText(edit.deleteCount, 0)
+            if (edit.insertText.isNotEmpty()) ic.commitText(edit.insertText, 1)
+            ic.endBatchEdit()
+        } else {
+            if (!ic.deleteSurroundingText(edit.deleteCount, 0)) {
+                repeat(edit.deleteCount) { sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) }
+            }
+            if (edit.insertText.isNotEmpty()) ic.commitText(edit.insertText, 1)
+        }
+        if (cursor.known) cursor.movedBySelf((from - edit.deleteCount).coerceAtLeast(0) + edit.insertText.length)
     }
 
     /** Show [text] provisionally as composing text, or take it away for null. */
@@ -334,6 +379,7 @@ class HexboardService : InputMethodService() {
     /** Delete the selection, or else one grapheme cluster before the cursor. */
     private fun deleteBack(ic: InputConnection) {
         if (cursor.known && cursor.start < cursor.end) {
+            telex.reset()
             val (start, end) = cursor.start to cursor.end
             val selected = ic.getSelectedText(0)?.toString()
             ic.commitText("", 1)
@@ -345,12 +391,18 @@ class HexboardService : InputMethodService() {
         if (before.isNullOrEmpty() || !cursor.known) {
             // Nothing visible to us: an empty field, or an editor such as a
             // terminal that does not expose its text. A key event still works.
+            if (!cursor.known) telex.handleBackspace() else telex.reset()
             recall.clear()
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             return
         }
         val start = clusterStart(boundaries(before), 1)
         val length = before.length - start
+        if (length == 1 && telex.currentWord.isNotEmpty() && before[start] == telex.currentWord.last()) {
+            telex.handleBackspace()
+        } else {
+            telex.reset()
+        }
         ic.deleteSurroundingText(length, 0)
         val from = cursor.start
         cursor.movedBySelf(from - length)
@@ -416,6 +468,12 @@ class HexboardService : InputMethodService() {
         // The editor may have changed the text under the scrub; then there
         // is nothing reliable to bring back.
         val deleted = s.cursor - start
+        val current = telex.currentWord
+        if (deleted in 1..current.length && deleted <= s.before.length && s.before.takeLast(deleted) == current.takeLast(deleted)) {
+            repeat(deleted) { telex.handleBackspace() }
+        } else {
+            telex.reset()
+        }
         if (deleted in 0..s.before.length) remember(s.before.takeLast(deleted), s.cursor, start) else recall.clear()
     }
 
@@ -499,11 +557,15 @@ class HexboardService : InputMethodService() {
         ic.finishComposingText()
         ic.endBatchEdit()
         cursor.movedBySelf(r.cursor + length)
-        if (length > 0) recall.restored(length, r.cursor + length)
+        if (length > 0) {
+            telex.reset()
+            recall.restored(length, r.cursor + length)
+        }
     }
 
     /** Carry on [drag] with key events, the way a backspace tap does when no text is visible. */
     private fun goBlind(ic: InputConnection, drag: Drag, delta: Int, words: Boolean) {
+        telex.reset()
         blind = drag
         blindBy(ic, drag, delta, words)
     }
@@ -586,6 +648,7 @@ class HexboardService : InputMethodService() {
         val after = ic.getTextAfterCursor(WINDOW, 0)?.toString().orEmpty()
         if (before.isEmpty() && selected.isEmpty() && after.isEmpty()) return null
         recall.clear()
+        telex.reset()
         // A selection drag moves the end of any existing selection; a cursor
         // drag starts from that end, collapsed.
         val (anchor, focus) = if (drag == Drag.SELECT) cursor.start to cursor.end else cursor.end to cursor.end
@@ -690,6 +753,12 @@ class HexboardService : InputMethodService() {
             InputType.TYPE_TEXT_VARIATION_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )
+
+        /** Text variations where Telex transforms are never applied. */
+        val NO_TELEX_VARIATIONS = setOf(
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
         )
     }
 }

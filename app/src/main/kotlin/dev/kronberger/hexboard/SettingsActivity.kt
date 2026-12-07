@@ -112,6 +112,7 @@ class SettingsActivity : Activity() {
                     look.row("Keymap", "Layout, long presses and swipes", look.chevron()) {
                         startActivity(Intent(this, KeymapEditorActivity::class.java))
                     },
+                    toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
                 ),
             ),
         )
@@ -172,13 +173,13 @@ class SettingsActivity : Activity() {
         is ColorSetting -> colorRow(s)
     }
 
-    private fun toggleRow(t: Toggle): View {
+    private fun toggleRow(t: Toggle, summary: String? = null): View {
         val switch = Switch(this).apply {
             isChecked = prefs[t]
             isClickable = false
             isFocusable = false
         }
-        return look.row(t.title, end = switch) {
+        return look.row(t.title, summary = summary, end = switch) {
             switch.isChecked = !switch.isChecked
             prefs[t] = switch.isChecked
         }
