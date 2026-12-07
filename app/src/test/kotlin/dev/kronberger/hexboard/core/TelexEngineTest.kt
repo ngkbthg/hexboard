@@ -615,6 +615,47 @@ class TelexEngineTest {
         assertEquals("an", type("an", engine))
     }
 
+    @Test
+    fun backspacingFromInvalidWordToValidPrefixResumesTelex() {
+        // calfdv -> backspace 4x -> ca -> s == cá
+        val e1 = TelexEngine()
+        assertEquals("calfdv", applyOnly(e1, "calfdv", ""))
+        repeat(4) { assertTrue(e1.handleBackspace()) }
+        assertEquals("ca", e1.currentWord)
+        assertEquals("cá", applyOnly(e1, "s", "ca"))
+
+        // calfdv -> backspace 3x -> cal (invalid coda l still bypassed) -> s == cals
+        val e2 = TelexEngine()
+        assertEquals("calfdv", applyOnly(e2, "calfdv", ""))
+        repeat(3) { assertTrue(e2.handleBackspace()) }
+        assertEquals("cal", e2.currentWord)
+        assertEquals("cals", applyOnly(e2, "s", "cal"))
+
+        // Auto-restored word (caslfdv -> BS 5x -> ca -> s == cá, then l -> casl)
+        val e3 = TelexEngine()
+        assertEquals("caslfdv", applyOnly(e3, "caslfdv", ""))
+        repeat(5) { assertTrue(e3.handleBackspace()) }
+        assertEquals("ca", e3.currentWord)
+        var word = applyOnly(e3, "s", "ca")
+        assertEquals("cá", word)
+        word = applyOnly(e3, "l", word)
+        assertEquals("casl", word)
+
+        // android -> backspace 5x -> an -> s == án
+        val e4 = TelexEngine()
+        assertEquals("android", applyOnly(e4, "android", ""))
+        repeat(5) { assertTrue(e4.handleBackspace()) }
+        assertEquals("an", e4.currentWord)
+        assertEquals("án", applyOnly(e4, "s", "an"))
+
+        // Double-key revert aaa -> aa -> backspace 1x -> a -> s == á
+        val e5 = TelexEngine()
+        assertEquals("aa", applyOnly(e5, "aaa", ""))
+        assertTrue(e5.handleBackspace())
+        assertEquals("a", e5.currentWord)
+        assertEquals("á", applyOnly(e5, "s", "a"))
+    }
+
     private fun applyOnly(engine: TelexEngine, suffix: String, initialWord: String): String {
         val editor = StringBuilder(initialWord)
         for (ch in suffix) {

@@ -46,6 +46,8 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
         } else if (word != engine.currentWord || syncedCursor != cursor.start) {
             engine.hydrate(word)
             syncedCursor = cursor.start
+        } else {
+            engine.reevaluateBypass()
         }
     }
 

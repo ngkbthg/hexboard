@@ -467,4 +467,55 @@ class ImeTelexIntegrationTest {
         h.type("eetj")
         assertEquals("việt", h.ic.text)
     }
+
+    @Test
+    fun backspacingFromInvalidWordBackToValidPrefixResumesTelex() {
+        // calfdv -> backspace 4x -> ca -> s == cá
+        val h1 = Harness()
+        h1.type("calfdv")
+        assertEquals("calfdv", h1.ic.text)
+        h1.backspace(4)
+        assertEquals("ca", h1.ic.text)
+        h1.ic.ops.clear()
+        h1.type("s")
+        assertEquals("cá", h1.ic.text)
+        assertEquals(listOf(Op.Delete(1, 0), Op.Commit("á")), h1.ic.ops)
+
+        // calfdv -> backspace 3x -> cal -> s == cals (still invalid coda)
+        val h2 = Harness()
+        h2.type("calfdv")
+        h2.backspace(3)
+        assertEquals("cal", h2.ic.text)
+        h2.type("s")
+        assertEquals("cals", h2.ic.text)
+
+        // scrub delete 4 chars from calfdv -> ca -> s == cá
+        val h3 = Harness()
+        h3.type("calfdv")
+        h3.scrubDelete(4)
+        assertEquals("ca", h3.ic.text)
+        h3.type("s")
+        assertEquals("cá", h3.ic.text)
+
+        // cursor moved away, back to end of calfdv, then backspace 4x -> s == cá
+        val h4 = Harness()
+        h4.type("calfdv")
+        h4.moveCursorExternally(0)
+        h4.moveCursorExternally(6)
+        h4.backspace(4)
+        assertEquals("ca", h4.ic.text)
+        h4.type("s")
+        assertEquals("cá", h4.ic.text)
+
+        // caslfdv -> backspace 5x -> ca -> s == cá -> l == casl
+        val h5 = Harness()
+        h5.type("caslfdv")
+        assertEquals("caslfdv", h5.ic.text)
+        h5.backspace(5)
+        assertEquals("ca", h5.ic.text)
+        h5.type("s")
+        assertEquals("cá", h5.ic.text)
+        h5.type("l")
+        assertEquals("casl", h5.ic.text)
+    }
 }

@@ -66,17 +66,28 @@ class TelexEngine(var modernTone: Boolean = true) {
         if (word.isEmpty()) return
         for (ch in word) {
             buffer.add(ch)
-            raw.add(ch to buffer.lastIndex)
         }
+        syncRawToBuffer()
         hydrated = true
-        transformed = word.any {
-            it == 'đ' || it == 'Đ' ||
-                (vowelInfo(it)?.let { v -> v.shape != VowelShape.NONE || v.tone != Tone.NONE } == true)
-        }
+        transformed = hasDiacritic()
         val (vStart, vEnd) = splitSyllable()
         compoundUoHorn = vEnd - vStart >= 2 &&
             vowelInfo(buffer[vStart])?.let { it.base == 'u' && it.shape == VowelShape.HORN } == true &&
             vowelInfo(buffer[vStart + 1])?.let { it.base == 'o' && it.shape == VowelShape.HORN } == true
+        disabled = !isValidVietnamesePrefix()
+    }
+
+    /**
+     * Re-evaluate whether the current buffer should stay in raw/bypass mode.
+     * Should be called after deletions or cursor re-sync so valid Vietnamese prefixes
+     * resume normal Telex processing when backspacing out of an invalid word.
+     */
+    fun reevaluateBypass() {
+        if (buffer.isEmpty()) {
+            reset()
+            return
+        }
+        transformed = hasDiacritic()
         disabled = !isValidVietnamesePrefix()
     }
 
@@ -100,8 +111,21 @@ class TelexEngine(var modernTone: Boolean = true) {
             ) {
                 compoundUoHorn = false
             }
+            reevaluateBypass()
         }
         return true
+    }
+
+    private fun hasDiacritic(): Boolean = buffer.any {
+        it == 'đ' || it == 'Đ' ||
+            (vowelInfo(it)?.let { v -> v.shape != VowelShape.NONE || v.tone != Tone.NONE } == true)
+    }
+
+    private fun syncRawToBuffer() {
+        raw.clear()
+        for (i in buffer.indices) {
+            raw.add(buffer[i] to i)
+        }
     }
 
     /** Process an arbitrary committed string (single ASCII/non-ASCII char or multi-char paste/symbol). */
@@ -146,6 +170,8 @@ class TelexEngine(var modernTone: Boolean = true) {
                 // Double-key revert: đ + d -> d... + d
                 buffer[0] = if (first == 'Đ') 'D' else 'd'
                 buffer.add(ch)
+                syncRawToBuffer()
+                transformed = hasDiacritic()
                 disabled = true
                 return diffEdit(oldText, currentWord)
             } else {
@@ -168,6 +194,8 @@ class TelexEngine(var modernTone: Boolean = true) {
                 val info = vowelInfo(buffer[existingCirc])!!
                 buffer[existingCirc] = encodeVowel(info.base, VowelShape.NONE, info.tone, info.upper)
                 buffer.add(ch)
+                syncRawToBuffer()
+                transformed = hasDiacritic()
                 disabled = true
                 return diffEdit(oldText, currentWord)
             }
@@ -267,6 +295,8 @@ class TelexEngine(var modernTone: Boolean = true) {
                 applyShape(vStart, VowelShape.NONE)
                 applyShape(vStart + 1, VowelShape.NONE)
                 buffer.add(ch)
+                syncRawToBuffer()
+                transformed = hasDiacritic()
                 compoundUoHorn = false
                 disabled = true
                 return diffEdit(oldText, currentWord)
@@ -278,6 +308,8 @@ class TelexEngine(var modernTone: Boolean = true) {
             if (existingHornOrBreve != null) {
                 applyShape(existingHornOrBreve, VowelShape.NONE)
                 buffer.add(ch)
+                syncRawToBuffer()
+                transformed = hasDiacritic()
                 disabled = true
                 return diffEdit(oldText, currentWord)
             }
@@ -300,6 +332,8 @@ class TelexEngine(var modernTone: Boolean = true) {
                     // Double tone key reverts tone and disables Telex for this word.
                     applyTone(tonedIdx, Tone.NONE)
                     buffer.add(ch)
+                    syncRawToBuffer()
+                    transformed = hasDiacritic()
                     disabled = true
                     return diffEdit(oldText, currentWord)
                 }
@@ -325,8 +359,11 @@ class TelexEngine(var modernTone: Boolean = true) {
 
         if (!isValidVietnamesePrefix()) {
             if (transformed && !hydrated) {
+                val restored = raw.map { it.first }
                 buffer.clear()
-                raw.forEach { buffer.add(it.first) }
+                buffer.addAll(restored)
+                syncRawToBuffer()
+                transformed = false
                 compoundUoHorn = false
             }
             disabled = true
