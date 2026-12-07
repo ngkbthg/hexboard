@@ -37,20 +37,18 @@ jobs:
           APK="hexboard-${TAG}-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK"
           cat <<'EOF' > release-notes.md
-          ### Vietnamese Telex Support for Hexboard
+          ### Vietnamese Telex & PC Editing Shortcuts for Hexboard
 
-          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) with `InputConnection` context-sync (`TelexInputController`) integrated into Hexboard without altering the hexagonal layout, hit-testing, or gestures.
+          Adds a pure-Kotlin Vietnamese **Telex** input engine (`TelexEngine`) with `InputConnection` context-sync (`TelexInputController`) and beginner-friendly **PC Editing Shortcuts & Clipboard History**, integrated into Hexboard without altering the hexagonal layout, hit-testing, or gestures.
 
           #### Highlights
-          - **Modifiers (Strict `w`):** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `dd → đ`, and compound `uo + w → ươ` (`nước`, `tươi`, `được`, `quơ`). `w` only acts as a vowel modifier when an eligible `a/o/u` exists (`w`, `tw`, `web`, `win`, `word`, `window` stay untouched).
-          - **Context-Sync & Cursor Re-entry:** Hydrates the preceding word from `InputConnection` so space → backspace → tone/modifier (`an ` + BS + `s` → `án`, `tuoi ` + BS + `w` → `tươi`) and moving the cursor back to the end of a word work seamlessly without breaking mid-word edits.
-          - **Free Tone Placement & Modern Orthography:** `s/f/r/x/j/z` anywhere in the syllable with *Kiểu mới* tone rules (`hoà`, `khoẻ`, `thuý`, `mía`, `mùa`, `tiếng`, `quà`, `già`, `giữa`, `gìn`, `ngoài`, `tuyển`, `rượu`), automatic tone replacement (`toán` + `f` → `toàn`), `z` tone removal (`toán` + `z` → `toan`), and tone re-anchoring (`nuocs` + `w` → `nước`).
-          - **English-Friendly Typing & Safety:** Double-key undo/revert (`aaa → aa`, `ass → as`, `off → of`, `uoww → uow`) and automatic raw-ASCII guard for English/non-Vietnamese words, URLs, and emails (`good`, `class`, `window`, `script`, `linux`, `android`, `hexboard`, `http://`, `user@email.com`).
-          - **Case Preservation & Deletion Sync:** Exact per-character casing (`DD → Đ`, `VIETJ → VIỆT`, `HOAF → HOÀ`) and mid-word backspace / selection delete / swipe-delete synchronization.
-          - **Toggle:** Open **Hexboard (debug)** → toggle **Vietnamese Telex** on the main settings screen (ON by default; automatically bypassed in password and email fields).
+          - **PC Editing Shortcuts (One-Tap Toggle):** Enabled by default in Settings (`PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard`): Hold `A` Select All, `Z` Undo, `Y` Redo, `X` Cut, `C` Copy, `V` Paste, and `B` Clipboard panel. Any explicit `[keys]` rule in custom keymaps takes priority.
+          - **In-Memory Clipboard Panel:** View recent clips, pin (`★`) favorites, delete items, clear unpinned clips, or tap to paste literally without Telex transforms (skips password fields and sensitive `EXTRA_IS_SENSITIVE` clips; never persisted to disk).
+          - **Keymap Action Tokens:** Use `selectall`, `undo`, `redo`, `cut`, `copy`, `paste`, or `clipboard` in `[keys]` (`hold=` / swipes) or key faces, with documented examples inside the keymap editor.
+          - **Vietnamese Telex (Strict `w`, Context-Sync & Modern Orthography):** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`, `uo + w → ươ`, `dd → đ`, free tone placement (`s/f/r/x/j/z`) with *Kiểu mới* rules, `InputConnection` context-sync across backspace and cursor moves, double-key undo (`aaa → aa`, `off → of`), and English/URL/email safety.
 
           #### Verification
-          - Verified by `TelexEngineTest` and mocked `InputConnection` integration tests (`ImeTelexIntegrationTest`) alongside all existing Hexboard unit tests.
+          - Verified by `TelexEngineTest`, `EditingShortcutsTest`, `ClipboardHistoryTest`, `ImeTelexIntegrationTest`, and `ImeEditingIntegrationTest` alongside all existing Hexboard unit tests.
           - Debug APK signed with Hexboard's debug keystore (installs side-by-side as **Hexboard (debug)**).
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

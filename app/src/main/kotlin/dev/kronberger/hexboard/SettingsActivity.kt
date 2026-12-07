@@ -113,6 +113,7 @@ class SettingsActivity : Activity() {
                         startActivity(Intent(this, KeymapEditorActivity::class.java))
                     },
                     toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
+                    toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V to Select All, Undo, Redo, Cut, Copy, Paste; hold B for Clipboard"),
                 ),
             ),
         )

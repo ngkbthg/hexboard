@@ -35,6 +35,24 @@ class Keymap(val letters: Layout, val symbols: Layout) {
         )
         return if (symbols) Keymap(letters, swapped) else Keymap(swapped, this.symbols)
     }
+
+    /**
+     * Apply beginner-friendly PC editing shortcut long-press bindings (`a=selectall`,
+     * `z=undo`, `y=redo`, `x=cut`, `c=copy`, `v=paste`, `b=clipboard`). When
+     * [overrideExisting] is false, any key that already has an explicit `longPress`
+     * keeps its rule.
+     */
+    fun withEditingShortcuts(overrideExisting: Boolean = false): Keymap {
+        fun apply(layout: Layout) = Layout(
+            layout.keys.map { key ->
+                if (key.lower != null) return@map key
+                val letter = (key.face.action as? KeyAction.Text)?.text?.lowercase() ?: return@map key
+                val shortcut = Keymaps.EDITING_SHORTCUT_HOLDS[letter] ?: return@map key
+                if (overrideExisting || key.longPress == null) key.copy(longPress = shortcut) else key
+            },
+        )
+        return Keymap(apply(letters), apply(symbols))
+    }
 }
 
 /** What is wrong with a keymap text, and on which line, counted from 1. */
@@ -121,7 +139,7 @@ object Keymaps {
             parts.joinToString(" ")
         }
         return Presets.HELP + "\n[letters]\n" + rows(keymap.letters) + "\n\n[symbols]\n" + rows(keymap.symbols) +
-            "\n\n[keys]\n" + lines.joinToString("") { it + "\n" }
+            "\n\n[keys]\n" + lines.joinToString("") { it + "\n" } + Presets.ACTION_EXAMPLES
     }
 
     /**
@@ -134,11 +152,40 @@ object Keymaps {
     /** Keys that act rather than type, and so cannot take a long press. */
     private val FUNCTION_KEYS = setOf("⌫", "⏎", "⇧", "123", "abc", "ABC", "😊")
 
+    /** Default PC editing shortcut long-press bindings applied when the Settings toggle is on. */
+    val EDITING_SHORTCUT_HOLDS: Map<String, String> = linkedMapOf(
+        "a" to "selectall",
+        "z" to "undo",
+        "y" to "redo",
+        "x" to "cut",
+        "c" to "copy",
+        "v" to "paste",
+        "b" to "clipboard",
+    )
+
     /** The default preset's keymap. */
     val default: Keymap by lazy { parse(Presets.DEFAULT.text) }
 
     /** [text] parsed, or the default keymap when there is none or it does not parse. */
-    fun load(text: String?): Keymap = text?.let { runCatching { parse(it) }.getOrNull() } ?: default
+    fun load(text: String?): Keymap = load(text, editingShortcuts = false)
+
+    /**
+     * [text] parsed, optionally applying default PC editing shortcuts when
+     * [editingShortcuts] is enabled. Explicit rules in custom [text] take
+     * priority over those defaults.
+     */
+    fun load(text: String?, editingShortcuts: Boolean): Keymap =
+        applyEditingShortcuts(text?.let { runCatching { parse(it) }.getOrNull() } ?: default, text, editingShortcuts)
+
+    /**
+     * Apply default PC editing shortcuts to [keymap] when [enabled] is true.
+     * Explicit `[keys]` rules in valid [storedText] keep priority over defaults.
+     */
+    fun applyEditingShortcuts(keymap: Keymap, storedText: String?, enabled: Boolean): Keymap {
+        if (!enabled) return keymap
+        val parsedCustom = storedText?.let { runCatching { parse(it) }.getOrNull() }
+        return keymap.withEditingShortcuts(overrideExisting = parsedCustom == null)
+    }
 
     /** Whether [keymap] has exactly the default's keys, whatever its text looks like. */
     fun isDefault(keymap: Keymap): Boolean =
@@ -297,6 +344,11 @@ object Presets {
 # diagonal takes a narrow band and the drag stays. On plain letters up and
 # down are capitals and lowercase unless set here. Write hash for the #
 # key, since a line starting with # is a comment.
+#
+# Editing & clipboard action tokens (for hold=, swipes, or key faces):
+#   undo, redo, copy, paste, cut, selectall, clipboard
+# When "PC Editing Shortcuts" is on in Settings, hold A/Z/Y/X/C/V/B default
+# to selectall/undo/redo/cut/copy/paste/clipboard; explicit [keys] rules win.
 """
 
     private const val SYMBOLS = """[symbols]
@@ -322,6 +374,16 @@ u hold=ü
 s hold=ß
 """
 
+    const val ACTION_EXAMPLES = """# Editing & clipboard shortcut examples (remove # to customize or override):
+# a hold=selectall
+# z hold=undo
+# y hold=redo
+# x hold=cut
+# c hold=copy
+# v hold=paste
+# b hold=clipboard
+"""
+
     private fun letters(top: String, bottom: String) = """[letters]
 $top
 q a r g u l p
@@ -333,18 +395,18 @@ $bottom
     /** Typewise's honeycomb with QWERTY's y and z, and German letters on a long press. */
     val DEFAULT = Preset(
         "English with umlauts",
-        HELP + "\n" + letters("· w e t y i o", "z s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + UMLAUTS + PUNCTUATION,
+        HELP + "\n" + letters("· w e t y i o", "z s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + UMLAUTS + PUNCTUATION + ACTION_EXAMPLES,
     )
 
     /** Typewise's German honeycomb as it ships: z top, y bottom. */
     val GERMAN = Preset(
         "German (QWERTZ)",
-        HELP + "\n" + letters("· w e t z i o", "y s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + UMLAUTS + PUNCTUATION,
+        HELP + "\n" + letters("· w e t z i o", "y s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + UMLAUTS + PUNCTUATION + ACTION_EXAMPLES,
     )
 
     val ENGLISH = Preset(
         "English",
-        HELP + "\n" + letters("· w e t y i o", "z s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + PUNCTUATION,
+        HELP + "\n" + letters("· w e t y i o", "z s d n m j k") + "\n" + SYMBOLS + "\n[keys]\n" + PUNCTUATION + ACTION_EXAMPLES,
     )
 
     val all = listOf(DEFAULT, GERMAN, ENGLISH)

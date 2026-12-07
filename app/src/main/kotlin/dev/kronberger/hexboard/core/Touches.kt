@@ -304,8 +304,9 @@ class Touches(
 
     private fun holding(t: Touch) = t.key.longPress != null && still(t) && !t.armed
 
-    // Only keys with a drag track where a finger rests after swiping up.
-    private fun holdingUp(t: Touch) = t.key.longPress != null && t.key.sideways != null && t.way == Way.UP && t.drag == null
+    // Only keys with a drag track where a finger rests after swiping up, and only for character long-presses.
+    private fun holdingUp(t: Touch) =
+        t.key.longPress?.let(KeyActions::parse) == null && t.key.longPress != null && t.key.sideways != null && t.way == Way.UP && t.drag == null
 
     private fun resting(t: Touch) = t.key.repeats && still(t)
     /**

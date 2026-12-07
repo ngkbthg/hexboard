@@ -9,6 +9,13 @@ sealed interface KeyAction {
     data object Symbols : KeyAction
     data object Letters : KeyAction
     data object Emoji : KeyAction
+    data object Undo : KeyAction
+    data object Redo : KeyAction
+    data object Copy : KeyAction
+    data object Paste : KeyAction
+    data object Cut : KeyAction
+    data object SelectAll : KeyAction
+    data object Clipboard : KeyAction
 
     /** Show [text] provisionally where the next character goes, replacing what was shown; null takes it away. */
     data class Preview(val text: String?) : KeyAction
@@ -23,6 +30,34 @@ sealed interface KeyAction {
 
     /** The finger lifted ([keep]) or the gesture was taken away (not [keep]). */
     data class DragEnd(val drag: Drag, val keep: Boolean = true) : KeyAction
+}
+
+/** Editing and clipboard action tokens supported in `[keys]`, `[letters]`, and `[symbols]`. */
+object KeyActions {
+    private val BY_TOKEN: Map<String, KeyAction> = linkedMapOf(
+        "undo" to KeyAction.Undo,
+        "redo" to KeyAction.Redo,
+        "copy" to KeyAction.Copy,
+        "paste" to KeyAction.Paste,
+        "cut" to KeyAction.Cut,
+        "selectall" to KeyAction.SelectAll,
+        "clipboard" to KeyAction.Clipboard,
+    )
+
+    val TOKENS: Set<String> = BY_TOKEN.keys
+
+    fun parse(token: String): KeyAction? = BY_TOKEN[token.lowercase()]
+
+    fun label(action: KeyAction): String? = when (action) {
+        KeyAction.Undo -> "↶"
+        KeyAction.Redo -> "↷"
+        KeyAction.Cut -> "Cut"
+        KeyAction.Copy -> "Copy"
+        KeyAction.Paste -> "Paste"
+        KeyAction.SelectAll -> "All"
+        KeyAction.Clipboard -> "Clip"
+        else -> null
+    }
 }
 
 /** What a sideways drag in progress does. A positive delta means: */
@@ -148,7 +183,7 @@ class Layout(val keys: List<Key>) {
                 "123" -> KeyAction.Symbols
                 "abc", "ABC" -> KeyAction.Letters
                 "😊" -> KeyAction.Emoji
-                else -> KeyAction.Text(token)
+                else -> KeyActions.parse(token) ?: KeyAction.Text(token)
             },
         )
     }

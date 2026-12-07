@@ -18,6 +18,7 @@ import dev.kronberger.hexboard.core.Face
 import dev.kronberger.hexboard.core.HexGrid
 import dev.kronberger.hexboard.core.Key
 import dev.kronberger.hexboard.core.KeyAction
+import dev.kronberger.hexboard.core.KeyActions
 import dev.kronberger.hexboard.core.Keyboard
 import dev.kronberger.hexboard.core.PREVIEW_MS
 import dev.kronberger.hexboard.core.Layout
@@ -68,6 +69,7 @@ class KeyboardView(
     /** Multi-character labels such as `123`, which would crowd a hex at full size. */
     private val smallLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val actionHintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -164,6 +166,7 @@ class KeyboardView(
         smallLabelPaint.color = p.label
         iconPaint.color = p.label
         hintPaint.color = p.hint
+        actionHintPaint.color = p.hint
         setBackgroundColor(p.background)
         invalidate()
     }
@@ -254,6 +257,7 @@ class KeyboardView(
         labelPaint.textSize = g.radius * 0.6f
         smallLabelPaint.textSize = g.radius * 0.38f
         hintPaint.textSize = g.radius * 0.3f
+        actionHintPaint.textSize = g.radius * 0.22f
         iconPaint.strokeWidth = g.radius * 0.06f
     }
 
@@ -284,15 +288,35 @@ class KeyboardView(
                 drawFace(canvas, key.lower, x, c.y + g.radius * 0.45f)
             }
             for ((direction, text) in key.alternates) {
-                val (ox, oy) = HINT_OFFSETS.getValue(direction)
-                drawCentered(canvas, text, c.x + ox * g.radius * 0.62f, c.y + oy * g.radius * 0.62f, hintPaint)
+                drawHint(canvas, c.x, c.y, g.radius, direction, text, followShift = false)
             }
             key.longPress?.takeIf { Direction.UP_RIGHT !in key.alternates }?.let { text ->
-                val (ox, oy) = HINT_OFFSETS.getValue(Direction.UP_RIGHT)
-                val label = keyboard.label(Face(text, KeyAction.Text(text)))
-                drawCentered(canvas, label, c.x + ox * g.radius * 0.62f, c.y + oy * g.radius * 0.62f, hintPaint)
+                drawHint(canvas, c.x, c.y, g.radius, Direction.UP_RIGHT, text, followShift = true)
             }
         }
+    }
+
+    private fun drawHint(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        direction: Direction,
+        text: String,
+        followShift: Boolean,
+    ) {
+        val (ox, oy) = HINT_OFFSETS.getValue(direction)
+        val parsed = KeyActions.parse(text)
+        val label = when {
+            parsed != null -> KeyActions.label(parsed) ?: text
+            followShift -> keyboard.label(Face(text, KeyAction.Text(text)))
+            else -> text
+        }
+        val multiAction = parsed != null && label.length > 1
+        val paint = if (multiAction) actionHintPaint else hintPaint
+        val hx = cx + ox * radius * if (multiAction) 0.50f else 0.62f
+        val hy = cy + oy * radius * if (multiAction) 0.66f else 0.62f
+        drawCentered(canvas, label, hx, hy, paint)
     }
 
     private fun fillFor(action: KeyAction) = when (action) {

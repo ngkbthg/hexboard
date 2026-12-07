@@ -111,8 +111,12 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
         showLayer(keyboard.showingSymbols)
     }
 
+    private fun effectiveKeymap(): Keymap =
+        Keymaps.applyEditingShortcuts(keymap, prefs.keymap, prefs[dev.kronberger.hexboard.core.Settings.editingShortcuts])
+
     private fun showKeymap() {
-        keyboard.setLayouts(keymap.letters, keymap.symbols)
+        val shown = effectiveKeymap()
+        keyboard.setLayouts(shown.letters, shown.symbols)
         keys.invalidate()
     }
 
@@ -137,9 +141,11 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
     }
 
     override fun tapped(key: Key) {
-        val token = Keymaps.token(key)
-        val split = key.lower != null
-        val repeats = key.face.action == KeyAction.Delete
+        val rawLayout = if (keyboard.showingSymbols) keymap.symbols else keymap.letters
+        val rawKey = rawLayout[key.pos] ?: key
+        val token = Keymaps.token(rawKey)
+        val split = rawKey.lower != null
+        val repeats = rawKey.face.action == KeyAction.Delete
 
         fun field(hint: String, value: String?, enabled: Boolean = true) = EditText(this).apply {
             this.hint = hint
@@ -150,7 +156,13 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
 
-        val hold = field(if (repeats) "repeats" else "long press", key.longPress, enabled = !repeats)
+        val defaultShortcut = key.longPress.takeIf { it != null && it != rawKey.longPress }
+        val holdHint = when {
+            repeats -> "repeats"
+            defaultShortcut != null -> "long press (shortcut: $defaultShortcut)"
+            else -> "long press"
+        }
+        val hold = field(holdHint, rawKey.longPress, enabled = !repeats)
         // The six swipes laid out the way they go.
         val swipes = listOf(
             Direction.UP_LEFT to "↖",
@@ -161,7 +173,7 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
             Direction.DOWN_RIGHT to "↘",
         ).associate { (direction, hint) ->
             val upDown = direction == Direction.UP || direction == Direction.DOWN
-            direction to field(hint, key.alternates[direction], enabled = !(split && upDown))
+            direction to field(hint, rawKey.alternates[direction], enabled = !(split && upDown))
         }
         val grid = GridLayout(this).apply {
             columnCount = 3

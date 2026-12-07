@@ -73,6 +73,7 @@ class Keyboard(private var letters: Layout, private var symbols: Layout = letter
 
     /** The text [gesture] on [key] would type now, without using up a one-shot shift. */
     fun preview(key: Key, gesture: Gesture): String? {
+        if (key.longPress?.let(KeyActions::parse) != null) return null
         val (s, a) = shift to autoShifted
         val action = action(key, gesture)
         shift = s
@@ -82,11 +83,11 @@ class Keyboard(private var letters: Layout, private var symbols: Layout = letter
 
     private fun action(key: Key, gesture: Gesture): KeyAction {
         val face = key.face
-        if (gesture == Gesture.Hold) key.longPress?.let { return typed(KeyAction.Text(cased(it, shift != ShiftState.OFF))) }
-        if (gesture == Gesture.HoldUp) key.longPress?.let { return typed(KeyAction.Text(cased(it, true))) }
+        if (gesture == Gesture.Hold) key.longPress?.let { return resolveBinding(it, shift != ShiftState.OFF) }
+        if (gesture == Gesture.HoldUp) key.longPress?.let { return resolveBinding(it, true) }
         val direction = (gesture as? Gesture.Swipe)?.direction
-        direction?.let { key.alternates[it] }?.let { return typed(KeyAction.Text(it)) }
-        if (direction == Direction.UP_RIGHT) key.longPress?.let { return typed(KeyAction.Text(cased(it, shift != ShiftState.OFF))) }
+        direction?.let { key.alternates[it] }?.let { return resolveBinding(it, false) }
+        if (direction == Direction.UP_RIGHT) key.longPress?.let { return resolveBinding(it, shift != ShiftState.OFF) }
 
         if (key.lower != null) {
             val picked = if (direction == Direction.UP) face else key.lower
@@ -102,6 +103,9 @@ class Keyboard(private var letters: Layout, private var symbols: Layout = letter
         return typed(KeyAction.Text(cased(action.text, upper)))
     }
 
+    private fun resolveBinding(value: String, upper: Boolean): KeyAction =
+        KeyActions.parse(value) ?: typed(KeyAction.Text(cased(value, upper)))
+
     /** Character by character, so `ß` stays one letter rather than becoming `SS`. */
     private fun cased(text: String, upper: Boolean) = if (upper) text.map { it.uppercaseChar() }.joinToString("") else text
 
@@ -109,7 +113,7 @@ class Keyboard(private var letters: Layout, private var symbols: Layout = letter
     fun label(face: Face): String = when {
         face.action == KeyAction.Enter -> enterLabel ?: face.label
         face.action is KeyAction.Text && shift != ShiftState.OFF -> cased(face.label, true)
-        else -> face.label
+        else -> KeyActions.label(face.action) ?: face.label
     }
 
     /** A one-shot shift lasts for exactly one typed character. */

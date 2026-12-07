@@ -1,5 +1,8 @@
 package dev.kronberger.hexboard
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -16,9 +19,10 @@ import android.view.inputmethod.HandwritingGesture
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.SelectRangeGesture
 import android.widget.FrameLayout
-import dev.kronberger.hexboard.core.EmojiGroup
+import dev.kronberger.hexboard.core.ClipboardHistory
 import dev.kronberger.hexboard.core.Cursor
 import dev.kronberger.hexboard.core.Drag
+import dev.kronberger.hexboard.core.EmojiGroup
 import dev.kronberger.hexboard.core.KeyAction
 import dev.kronberger.hexboard.core.Keyboard
 import dev.kronberger.hexboard.core.Keymaps
@@ -34,9 +38,14 @@ import dev.kronberger.hexboard.core.stepWords
 
 class HexboardService : InputMethodService() {
 
+    private enum class Panel { KEYS, EMOJI, CLIPBOARD }
+
     private val cursor = Cursor()
     private val recall = Recall()
     private val telex = TelexInputController()
+    private val clipboardHistory = ClipboardHistory()
+    private var clipboardManager: ClipboardManager? = null
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { captureSystemClip() }
 
     /**
      * A scrub in progress: the selection's end it grows back from, the text
@@ -95,8 +104,9 @@ class HexboardService : InputMethodService() {
 
     private val keyboard = Keyboard(Layouts.letters, Layouts.symbols)
 
-    /** The keymap text the keyboard's layers were last built from. */
+    /** The keymap text and shortcut toggle state the keyboard's layers were last built from. */
     private var loadedKeymap: String? = null
+    private var loadedEditingShortcuts = false
     private var keymapLoaded = false
     /** Fetched again whenever the keyboard opens; see [Prefs.of] on why. */
     private lateinit var prefs: Prefs
@@ -104,24 +114,52 @@ class HexboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs.of(this)
+        clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        captureSystemClip()
     }
+
+    override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
+        super.onDestroy()
+    }
+
     private var view: KeyboardView? = null
     private var emojiPanel: EmojiPanelView? = null
+    private var clipboardPanel: ClipboardPanelView? = null
 
     /**
-     * The keys and the emoji panel stacked in one frame. The panel copies
-     * the keys' height, and the keys stay laid out but invisible under it,
-     * so switching never resizes the window.
+     * The keys, the emoji panel, and the clipboard panel stacked in one frame.
+     * The panels copy the keys' height, and the keys stay laid out but invisible
+     * under them, so switching never resizes the window.
      */
     override fun onCreateInputView(): View {
         val keys = KeyboardView(this, keyboard, ::onAction)
         val panel = EmojiPanelView(this, lazy { emojiCatalog() }, { prefs }, keys, ::onAction)
         panel.visibility = View.GONE
+        val clipboard = ClipboardPanelView(
+            context = this,
+            history = { clipboardHistory },
+            prefs = { prefs },
+            sizeLike = keys,
+            onAction = ::onAction,
+            onPaste = ::pasteFromClipboard,
+            onTogglePin = { clipboardHistory.togglePin(it) },
+            onDelete = { clipboardHistory.remove(it) },
+            onClear = {
+                val before = clipboardHistory.items.size
+                clipboardHistory.clearUnpinned()
+                if (clipboardHistory.items.size == before) clipboardHistory.clearAll()
+            },
+        )
+        clipboard.visibility = View.GONE
         view = keys
         emojiPanel = panel
+        clipboardPanel = clipboard
         return FrameLayout(this).apply {
             addView(keys)
             addView(panel)
+            addView(clipboard)
         }
     }
 
@@ -134,11 +172,17 @@ class HexboardService : InputMethodService() {
             .filter { it.emoji.isNotEmpty() }
     }
 
-    private fun showEmoji(show: Boolean) {
-        val panel = emojiPanel ?: return
-        if (show) panel.refresh(remember = !inPassword())
-        panel.visibility = if (show) View.VISIBLE else View.GONE
-        view?.visibility = if (show) View.INVISIBLE else View.VISIBLE
+    private fun showPanel(panel: Panel) {
+        val emoji = emojiPanel
+        val clipboard = clipboardPanel
+        if (panel == Panel.EMOJI) emoji?.refresh(remember = !inPassword())
+        if (panel == Panel.CLIPBOARD) {
+            if (!inPassword()) captureSystemClip()
+            clipboard?.refresh(scrollToTop = true)
+        }
+        emoji?.visibility = if (panel == Panel.EMOJI) View.VISIBLE else View.GONE
+        clipboard?.visibility = if (panel == Panel.CLIPBOARD) View.VISIBLE else View.GONE
+        view?.visibility = if (panel == Panel.KEYS) View.VISIBLE else View.INVISIBLE
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -160,7 +204,7 @@ class HexboardService : InputMethodService() {
             EditorInfo.IME_ACTION_DONE -> "Done"
             else -> null
         }
-        showEmoji(false)
+        showPanel(Panel.KEYS)
         view?.configure(prefs)
         applyPalette(paletteFor(prefs, resources))
         updateCaps()
@@ -174,6 +218,7 @@ class HexboardService : InputMethodService() {
     private fun applyPalette(p: Palette) {
         view?.applyPalette(p)
         emojiPanel?.applyPalette(p)
+        clipboardPanel?.applyPalette(p)
         // The IME switcher strip is drawn over the keyboard's own background.
         if (Build.VERSION.SDK_INT >= 30) {
             val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -182,15 +227,18 @@ class HexboardService : InputMethodService() {
     }
 
     /**
-     * Use the stored keymap, parsing it only when its text changed. One that
-     * fails to parse, which the editor never saves, falls back to the default.
+     * Use the stored keymap and editing-shortcut toggle, parsing only when either
+     * changed. One that fails to parse, which the editor never saves, falls back
+     * to the default.
      */
     private fun loadKeymap() {
         val text = prefs.keymap
-        if (keymapLoaded && text == loadedKeymap) return
+        val shortcuts = prefs[Settings.editingShortcuts]
+        if (keymapLoaded && text == loadedKeymap && shortcuts == loadedEditingShortcuts) return
         keymapLoaded = true
         loadedKeymap = text
-        val keymap = Keymaps.load(text)
+        loadedEditingShortcuts = shortcuts
+        val keymap = Keymaps.load(text, editingShortcuts = shortcuts)
         keyboard.setLayouts(keymap.letters, keymap.symbols)
     }
 
@@ -282,9 +330,24 @@ class HexboardService : InputMethodService() {
                 }
             }
             is KeyAction.Preview -> preview(ic, action.text)
-            KeyAction.Emoji -> showEmoji(true)
-            // Only the emoji panel sends this; the keys switch layers in Keyboard.
-            KeyAction.Letters -> showEmoji(false)
+            KeyAction.Emoji -> showPanel(Panel.EMOJI)
+            KeyAction.Clipboard -> showPanel(Panel.CLIPBOARD)
+            // Panels send this; the keys switch layers in Keyboard.
+            KeyAction.Letters -> showPanel(Panel.KEYS)
+            KeyAction.Undo, KeyAction.Redo, KeyAction.Copy, KeyAction.Paste, KeyAction.Cut, KeyAction.SelectAll -> {
+                if (previewFrom >= 0) preview(ic, null)
+                EditingActionHandler.perform(
+                    action = action,
+                    ic = ic,
+                    cursor = cursor,
+                    telex = telex,
+                    clearRecall = { recall.clear() },
+                    readClipboard = ::readSystemClipboard,
+                    writeClipboard = ::writeSystemClipboard,
+                    sendCtrlKey = { keyCode, shift -> sendCtrlKey(ic, keyCode, shift) },
+                )
+                if (action == KeyAction.Copy || action == KeyAction.Cut) captureSystemClip()
+            }
             // Keyboard consumes these.
             KeyAction.Shift, KeyAction.Symbols -> Unit
         }
@@ -292,6 +355,64 @@ class HexboardService : InputMethodService() {
         // Provisional text is no edit: the shift it was shown with must hold.
         if (action !is KeyAction.DragBy && action !is KeyAction.Preview) updateCaps()
         lastWasSpace = action == KeyAction.Space && !lastWasSpace
+    }
+
+    private fun pasteFromClipboard(text: String) {
+        val ic = currentInputConnection ?: return
+        if (previewFrom >= 0) preview(ic, null)
+        clipboardHistory.add(text)
+        EditingActionHandler.pastePlainText(text, ic, cursor, telex) { recall.clear() }
+        lastWasSpace = false
+        updateCaps()
+    }
+
+    private fun sendCtrlKey(ic: InputConnection, keyCode: Int, shift: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        val meta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or
+            if (shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
+    }
+
+    private fun captureSystemClip() {
+        if (inPassword()) return
+        val cm = clipboardManager ?: return
+        runCatching {
+            val clip = cm.primaryClip ?: return
+            if (isSensitiveClip(clip.description)) return
+            if (clip.itemCount > 0) {
+                val text = clip.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+                if (text.isNotBlank()) clipboardHistory.add(text)
+            }
+        }
+    }
+
+    private fun isSensitiveClip(desc: ClipDescription?): Boolean {
+        val extras = desc?.extras ?: return false
+        val key = if (Build.VERSION.SDK_INT >= 33) {
+            ClipDescription.EXTRA_IS_SENSITIVE
+        } else {
+            "android.content.extra.IS_SENSITIVE"
+        }
+        return extras.getBoolean(key, false)
+    }
+
+    private fun readSystemClipboard(): String? {
+        if (inPassword()) return null
+        val cm = clipboardManager ?: return clipboardHistory.items.firstOrNull()?.text
+        return runCatching {
+            val clip = cm.primaryClip ?: return@runCatching null
+            if (isSensitiveClip(clip.description)) return@runCatching null
+            if (clip.itemCount > 0) clip.getItemAt(0)?.coerceToText(this)?.toString() else null
+        }.getOrNull() ?: clipboardHistory.items.firstOrNull()?.text
+    }
+
+    private fun writeSystemClipboard(text: String) {
+        if (text.isEmpty() || inPassword()) return
+        runCatching {
+            clipboardManager?.setPrimaryClip(ClipData.newPlainText("text", text))
+        }
+        clipboardHistory.add(text)
     }
 
     /**
