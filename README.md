@@ -74,9 +74,9 @@ open it, then enable **Hexboard** in the app or system keyboard settings.
 
 This fork uses its own application ID (`dev.ngkbthg.hexboard`) and release
 signing key, so it installs cleanly alongside upstream Hexboard
-(`dev.kronberger.hexboard`). Users upgrading from `telex-1.0.1` or earlier should
-uninstall the previous fork APK first because both the application ID and
-signing certificate changed in `telex-1.1.0`.
+(`dev.kronberger.hexboard`). If you installed an earlier fork build (using
+`dev.kronberger.hexboard` or an earlier signing key), uninstall it first before
+installing this release.
 
 ## Building
 

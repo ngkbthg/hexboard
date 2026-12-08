@@ -1,15 +1,10 @@
-# Builds, tests, signs with the private release keystore in GitHub secrets, and
-# publishes a GitHub release whenever a `telex-X.Y.Z` tag is pushed.
+# Builds, tests, signs with the private release keystore in the `release`
+# environment (restricted to `telex-*` tags), and publishes a GitHub release.
 name: Release (Telex)
 
 on:
   push:
     tags: ["telex-*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag (e.g. telex-1.1.0)"
-        required: true
 
 permissions:
   contents: read
@@ -28,7 +23,7 @@ jobs:
       - name: Validate release tag
         id: version
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           if [[ ! "$TAG" =~ ^telex-(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
             echo "::error::Invalid release tag '$TAG'. Expected 'telex-X.Y.Z' with each version part in 0..99."
@@ -58,7 +53,9 @@ jobs:
 
   sign:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,11 +131,11 @@ jobs:
           R8-optimized **Hexboard** release APK (`dev.ngkbthg.hexboard`) with Vietnamese **Telex**, **PC Editing Shortcuts & Clipboard History**, **QWERTY Bottom-Space Keymap**, and **Telex & Shortcuts** Settings.
 
           #### Changes in __TAG__
-          - **Dedicated Application ID (`dev.ngkbthg.hexboard`):** Installs cleanly alongside upstream Hexboard (`dev.kronberger.hexboard`). *(If upgrading from `telex-1.0.1` or earlier, uninstall the older fork build first due to the new application ID and signing key.)*
-          - **Private Release Signing Key:** Signed in a privilege-separated CI job using repository signing secrets rather than `app/debug.keystore`.
-          - **Safe Defaults & Docs:** **PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard** now defaults to off so `Hold A → ä` stays untouched until opted in, with a clear warning in Settings and README; README also documents English double-letter typing (`offf → off`, `asss → ass`), Gradle wrapper builds, and the MIT License.
-          - **Clipboard Improvements:** Raised clip cap to 65,536 characters with surrogate-safe trimming, `[Trimmed]` warning indicator + paste Toast when truncated, and removed unused `serialize()`/`parse()` disk-encoding helpers.
-          - **Build & CI Hardening:** Added Gradle 9.8.0 wrapper (`./gradlew`) and strict fail-loud tag validation (`telex-X.Y.Z`).
+          - **Dedicated Application ID (`dev.ngkbthg.hexboard`):** Installs cleanly alongside upstream Hexboard (`dev.kronberger.hexboard`). *(If you installed an earlier fork build using `dev.kronberger.hexboard` or an earlier signing key, uninstall it first before installing this release.)*
+          - **Private Release Signing (`release` Environment):** Signed in a separate job gated by the `release` environment (restricted exclusively to `telex-*` tags), rejecting debug certificates.
+          - **Safe Defaults & Docs:** **PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard** defaults to off so `Hold A → ä` stays untouched until opted in, with a clear warning in Settings and README.
+          - **Clipboard Improvements:** 65,536-char clip limit with surrogate-safe trimming, `[Trimmed]` warning indicator + paste Toast when truncated, and dead `serialize()`/`parse()` helpers removed.
+          - **Build & CI Hardening:** Includes Gradle 9.8.0 wrapper (`./gradlew`), automated push/PR unit-test CI (`ci.yml`), and strict `telex-X.Y.Z` tag validation.
           EOF
           sed -i "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" release-notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
