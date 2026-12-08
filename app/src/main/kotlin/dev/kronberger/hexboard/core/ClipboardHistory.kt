@@ -114,24 +114,25 @@ class ClipboardCapture(
     var listening: Boolean = false
         private set
 
-    fun sync(enabled: Boolean) {
-        if (enabled) {
+    fun sync(enabled: Boolean, active: Boolean = enabled) {
+        val shouldListen = enabled && active
+        if (shouldListen) {
             if (!listening) {
                 registerListener()
                 listening = true
             }
-        } else {
-            if (listening) {
-                unregisterListener()
-                listening = false
-            }
+        } else if (listening) {
+            unregisterListener()
+            listening = false
+        }
+        if (!enabled) {
             history.clearAll()
         }
     }
 
     fun capture(enabled: Boolean, readText: () -> String?) {
         if (!enabled) {
-            sync(false)
+            sync(enabled = false, active = false)
             return
         }
         val text = readText() ?: return
@@ -140,7 +141,7 @@ class ClipboardCapture(
 
     fun record(enabled: Boolean, text: String) {
         if (!enabled) {
-            sync(false)
+            sync(enabled = false, active = false)
             return
         }
         if (text.isNotBlank()) history.add(text)

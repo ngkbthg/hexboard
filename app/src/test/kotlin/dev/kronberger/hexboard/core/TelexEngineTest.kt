@@ -26,7 +26,13 @@ class TelexEngineTest {
                 if (editor.isNotEmpty()) {
                     editor.deleteCharAt(editor.length - 1)
                 }
-                engine.handleBackspace()
+                val edit = engine.handleBackspaceWithEdit()
+                if (edit != null) {
+                    if (edit.deleteCount > 0) {
+                        editor.delete(editor.length - edit.deleteCount, editor.length)
+                    }
+                    editor.append(edit.insertText)
+                }
             } else {
                 for (ch in step) {
                     val edit = engine.processChar(ch)
@@ -155,6 +161,26 @@ class TelexEngineTest {
     fun quBeforeOwDoesNotHornU() {
         assertEquals("quơ", type("quow"))
         assertEquals("quở", type("quowr"))
+    }
+
+    @Test
+    fun openUoWStaysUoHornAndPromotesOnGlideOrCoda() {
+        assertEquals("huơ", type("huow"))
+        assertEquals("huơ ", type("huow "))
+        assertEquals("khuơ", type("khuow"))
+        assertEquals("thuở", type("thuowr"))
+        assertEquals("thuở ", type("thuowr "))
+        assertEquals("thuở", type("thuorw"))
+        assertEquals("Thuở", type("Thuowr"))
+        assertEquals("THUỞ", type("THUOWR"))
+        assertEquals("quờ", type("quowf"))
+        assertEquals("quờ", type("quofw"))
+        assertEquals("thưởng", type("thuowngr"))
+        assertEquals("thước", type("thuowcs"))
+        assertEquals("hươu", type("huouw"))
+        assertEquals("tươi", type("tuowi"))
+        assertEquals("nước", type("nuowcs"))
+        assertEquals("huow", type("huoww"))
     }
 
     // 5. Special w vowel clusters
@@ -473,6 +499,16 @@ class TelexEngineTest {
     }
 
     @Test
+    fun backspaceRepositionsToneForTraditionalAndModern() {
+        assertEquals("hòa", typeWithBackspace(listOf("hoanf", "<BS>"), TelexEngine(modernTone = false)))
+        assertEquals("hoàn", typeWithBackspace(listOf("hoanf", "<BS>", "n"), TelexEngine(modernTone = false)))
+        assertEquals("tóa", typeWithBackspace(listOf("toans", "<BS>"), TelexEngine(modernTone = false)))
+        assertEquals("lóe", typeWithBackspace(listOf("loets", "<BS>"), TelexEngine(modernTone = false)))
+        assertEquals("hùy", typeWithBackspace(listOf("huynhf", "<BS>", "<BS>"), TelexEngine(modernTone = false)))
+        assertEquals("hoà", typeWithBackspace(listOf("hoanf", "<BS>"), TelexEngine(modernTone = true)))
+    }
+
+    @Test
     fun backspaceToEmptyReEnablesTelexAndEmptyBackspaceReturnsFalse() {
         val engine = TelexEngine()
         assertFalse(engine.handleBackspace())
@@ -486,8 +522,10 @@ class TelexEngineTest {
 
     @Test
     fun backspaceAfterToneRepositioningKeepsRawConsistent() {
-        val engine = TelexEngine()
-        assertEquals("vib", typeWithBackspace(listOf("viejt", "<BS>", "<BS>", "b"), engine))
+        // v-i-e-s-e-t -> viết (tone moved from i to ê); BS deletes t -> viế, BS deletes ế -> vi (raw drops 's')
+        assertEquals("vib", typeWithBackspace(listOf("vieset", "<BS>", "<BS>", "b"), TelexEngine()))
+        // v-i-e-j-t -> viẹt (tone moved from i to e); BS deletes t so tone returns to i (vịe), BS deletes e -> vị
+        assertEquals("vijb", typeWithBackspace(listOf("viejt", "<BS>", "<BS>", "b"), TelexEngine()))
     }
 
     // 13. Word boundaries, punctuation, processText, diffs, isWordChar

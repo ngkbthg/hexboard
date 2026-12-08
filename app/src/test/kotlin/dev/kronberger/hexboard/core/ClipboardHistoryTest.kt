@@ -157,4 +157,39 @@ class ClipboardHistoryTest {
         assertEquals(3, unregistrations)
         assertTrue(capture.history.items.isEmpty())
     }
+
+    @Test
+    fun captureUnregistersWhenInputViewHidesWithoutClearingHistory() {
+        var registrations = 0
+        var unregistrations = 0
+        val capture = ClipboardCapture(
+            registerListener = { registrations++ },
+            unregisterListener = { unregistrations++ },
+        )
+
+        // Setting enabled while keyboard hidden does not register listener.
+        capture.sync(enabled = true, active = false)
+        assertFalse(capture.listening)
+        assertEquals(0, registrations)
+
+        // Opening input view registers listener; clips accumulate in memory.
+        capture.sync(enabled = true, active = true)
+        assertTrue(capture.listening)
+        assertEquals(1, registrations)
+        capture.record(enabled = true, text = "kept across hide")
+
+        // Closing input view unregisters listener but keeps captured in-memory clips.
+        capture.sync(enabled = true, active = false)
+        assertFalse(capture.listening)
+        assertEquals(1, unregistrations)
+        assertEquals(listOf("kept across hide"), capture.history.items.map { it.text })
+
+        // Re-opening input view re-registers listener; disabling setting wipes all clips.
+        capture.sync(enabled = true, active = true)
+        assertEquals(2, registrations)
+        capture.sync(enabled = false, active = true)
+        assertFalse(capture.listening)
+        assertEquals(2, unregistrations)
+        assertTrue(capture.history.items.isEmpty())
+    }
 }

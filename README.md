@@ -24,8 +24,9 @@ the cursor, and make the layout your own.
 ## Vietnamese Telex
 
 - **Modifiers:** `aa → â`, `aw → ă`, `ee → ê`, `oo → ô`, `ow → ơ`, `uw → ư`,
-  `uo + w → ươ`, and `dd → đ`. `w` modifies only an eligible `a`, `o`, or `u`
-  (`w`, `tw`, `web`, `win`, `window` stay literal).
+  open `uo + w → uơ` (`huơ`, `thuở`) promoting to `ươ` when a coda or glide
+  follows (`nước`, `tươi`), `qu + ow → quơ`, and `dd → đ`. `w` modifies only an
+  eligible `a`, `o`, or `u` (`w`, `tw`, `web`, `win`, `window` stay literal).
 - **Tones (*Kiểu mới*):** `s` (sắc), `f` (huyền), `r` (hỏi), `x` (ngã), `j` (nặng),
   `z` (remove tone). Tones can be typed anywhere in the syllable and re-anchor
   when `w` or a coda follows (`nuocsw → nước`).
@@ -62,10 +63,11 @@ the cursor, and make the layout your own.
   > `[keys]` rule such as `a hold=ä` — custom `[keys]` rules always win.
 - **Clipboard Panel:** Tap a clip to paste literally without Telex transforms,
   tap `★` to pin, `✕` to remove, or `Clear` for unpinned items. Up to 20
-  entries (up to 65,536 chars each, marked `[Trimmed]` if longer) live strictly
-  in memory—recorded only while **PC Editing Shortcuts & Clipboard** is enabled,
-  cleared immediately if turned off—and password fields and Android
-  `EXTRA_IS_SENSITIVE` clips are ignored.
+  plain-text entries (up to 65,536 chars each, marked `[Trimmed]` if longer)
+  live strictly in memory—captured only while the keyboard is open (or when
+  opening the Clipboard panel) with **PC Editing Shortcuts & Clipboard** enabled,
+  and cleared immediately if turned off. Content-URI clips (images/files),
+  password fields, and Android `EXTRA_IS_SENSITIVE` clips are ignored.
 - **QWERTY Bottom-Space Keymap:** Under **Telex & Shortcuts**, toggle **Use
   QWERTY Bottom-Space Default Keymap** to switch from Typewise's honeycomb to
   QWERTY with bottom spaces and numpad symbols (`₫` on `€/$` down-right).

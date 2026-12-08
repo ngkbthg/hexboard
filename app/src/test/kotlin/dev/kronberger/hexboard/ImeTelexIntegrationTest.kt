@@ -9,6 +9,7 @@ import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import dev.kronberger.hexboard.core.Cursor
+import dev.kronberger.hexboard.core.TelexEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,8 @@ class ImeTelexIntegrationTest {
         var batchDepth = 0
             private set
         var blindMode = false
+        var beforeFetchCount = 0
+        var afterFetchCount = 0
         val ops = mutableListOf<Op>()
 
         val text: String get() = buf.toString()
@@ -130,12 +133,14 @@ class ImeTelexIntegrationTest {
         }
 
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
+            beforeFetchCount++
             if (blindMode) return null
             if (n <= 0 || selStart <= 0) return ""
             return buf.substring((selStart - n).coerceAtLeast(0), selStart)
         }
 
         override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? {
+            afterFetchCount++
             if (blindMode) return null
             if (n <= 0 || selEnd >= buf.length) return ""
             return buf.substring(selEnd, (selEnd + n).coerceAtMost(buf.length))
@@ -532,5 +537,66 @@ class ImeTelexIntegrationTest {
         assertEquals("hello việt", h.ic.text)
         assertEquals(10, h.cursor.start)
         assertEquals(10, h.cursor.end)
+    }
+
+    @Test
+    fun steadyTypingSkipsPerKeystrokeContextIpcReads() {
+        val h = Harness()
+        // Initial sync happens once on the first unsynced keystroke (cursor already at 0, syncedCursor = -1).
+        h.type("xin chaof vieetj nam")
+        assertEquals("xin chào việt nam", h.ic.text)
+        assertEquals(1, h.ic.beforeFetchCount)
+        assertEquals(1, h.ic.afterFetchCount)
+
+        // Editor confirms our committed selection before external cursor navigation begins.
+        h.cursor.reported(h.ic.selStart, h.ic.selEnd)
+
+        // External cursor movement triggers syncFromEditor once; subsequent typing uses 0 IPC calls.
+        h.moveCursorExternally(3) // end of "xin", followed by space
+        assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(2, h.ic.afterFetchCount)
+        h.type(" ")
+        h.type("telex")
+        assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(2, h.ic.afterFetchCount)
+
+        h.cursor.reported(h.ic.selStart, h.ic.selEnd)
+
+        // Mid-word cursor placement fetches once during syncFromEditor, then commits without IPC calls.
+        h.moveCursorExternally(1) // inside "xin"
+        assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(3, h.ic.afterFetchCount)
+        h.type("ab")
+        assertEquals("xabin telex chào việt nam", h.ic.text)
+        assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(3, h.ic.afterFetchCount)
+    }
+
+    @Test
+    fun traditionalToneRepositionsOnBackspaceInInputConnection() {
+        val ic = FakeInputConnection()
+        val cursor = Cursor().apply { reset(0, 0) }
+        val controller = TelexInputController(TelexEngine(modernTone = false))
+
+        for (ch in "hoanf") {
+            controller.commitTypedText(ic, cursor, ch.toString(), previewFrom = -1, enabled = true) {}
+        }
+        assertEquals("hoàn", ic.text)
+        assertEquals(4, ic.selStart)
+
+        // Deleting 'n' must shift traditional tone from 'à' back onto 'ò' -> "hòa".
+        val deleted = ic.text.substring(ic.selStart - 1, ic.selStart)
+        ic.deleteSurroundingText(1, 0)
+        cursor.movedBySelf(cursor.start - 1)
+        controller.onAfterDelete(ic, cursor, deleted, enabled = true)
+
+        assertEquals("hòa", ic.text)
+        assertEquals(3, ic.selStart)
+        assertEquals(3, cursor.start)
+
+        // Re-typing 'n' moves traditional tone forward again -> "hoàn".
+        controller.commitTypedText(ic, cursor, "n", previewFrom = -1, enabled = true) {}
+        assertEquals("hoàn", ic.text)
+        assertEquals(4, ic.selStart)
     }
 }

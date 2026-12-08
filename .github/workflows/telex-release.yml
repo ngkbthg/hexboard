@@ -121,23 +121,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
           APK="hexboard-${TAG}.apk"
-          cat <<'EOF' > release-notes.md
-          ### Hexboard __TAG__ (v__VERSION__)
-
-          R8-optimized **Hexboard** release APK (`dev.ngkbthg.hexboard`) with Vietnamese **Telex**, **PC Editing Shortcuts & Clipboard History**, **QWERTY Bottom-Space Keymap**, and **Telex & Shortcuts** Settings.
-
-          #### Changes in __TAG__
-          - **Dedicated Application ID (`dev.ngkbthg.hexboard`):** Installs cleanly alongside upstream Hexboard (`dev.kronberger.hexboard`). *(If you installed an earlier fork build using `dev.kronberger.hexboard` or an earlier signing key, uninstall it first before installing this release.)*
-          - **Private Release Signing (`release` Environment):** Signed in a separate job gated by the `release` environment (restricted exclusively to `telex-*` tags), rejecting debug certificates.
-          - **Safe Defaults & Docs:** **PC Editing Shortcuts (Hold A/Z/Y/X/C/V) & Clipboard** defaults to off so `Hold A → ä` stays untouched until opted in, with a clear warning in Settings and README.
-          - **Clipboard Improvements:** 65,536-char clip limit with surrogate-safe trimming, `[Trimmed]` warning indicator + paste Toast when truncated, and dead `serialize()`/`parse()` helpers removed.
-          - **Build & CI Hardening:** Includes Gradle 9.8.0 wrapper (`./gradlew`), automated push/PR unit-test CI (`ci.yml`), and strict `telex-X.Y.Z` tag validation.
-          EOF
-          sed -i "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" release-notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
           else
@@ -145,5 +131,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "Hexboard ${TAG}" \
-              --notes-file release-notes.md
+              --generate-notes
           fi

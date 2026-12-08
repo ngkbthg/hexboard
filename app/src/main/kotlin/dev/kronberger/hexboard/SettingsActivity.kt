@@ -121,7 +121,7 @@ class SettingsActivity : Activity() {
                 "Telex & Shortcuts",
                 listOf(
                     toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
-                    toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V for Select All, Undo, Redo, Cut, Copy, Paste; hold B for Clipboard (replaces default Hold A → ä)"),
+                    toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V to edit, hold B for in-memory Clipboard (captures while keyboard is open; replaces Hold A → ä)"),
                     toggleRow(
                         Settings.qwertyKeymap,
                         "Replace the default keymap with QWERTY bottom-space layout & numpad symbols",

@@ -55,6 +55,7 @@ class HexboardService : InputMethodService() {
         registerListener = { clipboardManager?.addPrimaryClipChangedListener(clipListener) },
         unregisterListener = { clipboardManager?.removePrimaryClipChangedListener(clipListener) },
     )
+    private var inputViewShowing = false
     private var observedPrefs: SharedPreferences? = null
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == Settings.editingShortcuts.key) {
@@ -133,10 +134,10 @@ class HexboardService : InputMethodService() {
         observePrefs()
         clipboardManager = getSystemService(ClipboardManager::class.java)
         syncClipboardCapture()
-        captureSystemClip()
     }
 
     override fun onDestroy() {
+        inputViewShowing = false
         observedPrefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
         observedPrefs = null
         clipboardCapture.shutdown()
@@ -154,7 +155,7 @@ class HexboardService : InputMethodService() {
     private fun syncClipboardCapture() {
         if (!::prefs.isInitialized) return
         val enabled = prefs[Settings.editingShortcuts]
-        clipboardCapture.sync(enabled)
+        clipboardCapture.sync(enabled = enabled, active = inputViewShowing)
         if (!enabled) clipboardPanel?.refresh(scrollToTop = true)
     }
 
@@ -221,6 +222,7 @@ class HexboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        inputViewShowing = true
         telex.reset()
         prefs = Prefs.of(this)
         observePrefs()
@@ -248,6 +250,8 @@ class HexboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        inputViewShowing = false
+        syncClipboardCapture()
         telex.reset()
     }
 
@@ -425,7 +429,7 @@ class HexboardService : InputMethodService() {
 
     private fun captureSystemClip() {
         if (!::prefs.isInitialized || !prefs[Settings.editingShortcuts]) {
-            clipboardCapture.sync(false)
+            clipboardCapture.sync(enabled = false, active = false)
             return
         }
         if (inPassword()) return
@@ -434,10 +438,7 @@ class HexboardService : InputMethodService() {
             runCatching {
                 val clip = cm.primaryClip ?: return@runCatching null
                 if (isSensitiveClip(clip.description)) return@runCatching null
-                if (clip.itemCount <= 0) return@runCatching null
-                val raw = clip.getItemAt(0)?.let { it.text ?: it.coerceToText(this) } ?: return@runCatching null
-                val limit = ClipboardHistory.MAX_CLIP_LENGTH + 2
-                if (raw.length > limit) raw.subSequence(0, limit).toString() else raw.toString()
+                plainTextFromClip(clip, ClipboardHistory.MAX_CLIP_LENGTH + 2)
             }.getOrNull()
         }
     }
@@ -458,8 +459,18 @@ class HexboardService : InputMethodService() {
         return runCatching {
             val clip = cm.primaryClip ?: return@runCatching null
             if (isSensitiveClip(clip.description)) return@runCatching null
-            if (clip.itemCount > 0) clip.getItemAt(0)?.coerceToText(this)?.toString() else null
+            plainTextFromClip(clip)
         }.getOrNull()
+    }
+
+    private fun plainTextFromClip(clip: ClipData, maxChars: Int? = null): String? {
+        if (clip.itemCount <= 0) return null
+        val raw = clip.getItemAt(0)?.text ?: return null
+        return if (maxChars != null && raw.length > maxChars) {
+            raw.subSequence(0, maxChars).toString()
+        } else {
+            raw.toString()
+        }
     }
 
     private fun writeSystemClipboard(text: String) {

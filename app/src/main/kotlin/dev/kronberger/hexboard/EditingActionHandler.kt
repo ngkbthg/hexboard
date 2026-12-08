@@ -7,8 +7,10 @@ import dev.kronberger.hexboard.core.KeyAction
 
 /**
  * Executes PC editing actions (`selectall`, `undo`, `redo`, `cut`, `copy`, `paste`)
- * against Android's [InputConnection], with clean fallbacks for editors/terminals
- * that ignore `performContextMenuAction`.
+ * against Android's [InputConnection] via `performContextMenuAction`. `Ctrl+<key>`
+ * and direct-clipboard fallbacks run only when the editor returns `false`
+ * (typically [android.view.inputmethod.BaseInputConnection] editors like terminals;
+ * standard `TextView` connections return `true` for all context-menu IDs).
  */
 object EditingActionHandler {
 

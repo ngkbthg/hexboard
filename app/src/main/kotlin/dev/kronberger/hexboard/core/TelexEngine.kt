@@ -92,29 +92,41 @@ class TelexEngine(var modernTone: Boolean = true) {
     }
 
     /**
-     * Synchronize internal buffer with a single-character backspace.
-     * Returns `true` if a character was removed from [currentWord], or `false` if already empty.
+     * Synchronize internal buffer with a single-character backspace and return any
+     * differential edit needed if removing the trailing character repositioned an
+     * existing tone mark (e.g., traditional `hoàn` + backspace -> `hòa`).
+     * Returns `null` if the buffer was already empty.
      */
-    fun handleBackspace(): Boolean {
-        if (buffer.isEmpty()) return false
+    fun handleBackspaceWithEdit(): TelexEdit? {
+        if (buffer.isEmpty()) return null
         val removedIdx = buffer.lastIndex
         buffer.removeAt(removedIdx)
         raw.removeAll { it.second >= removedIdx }
         if (buffer.isEmpty()) {
             reset()
-        } else {
-            val (vStart, vEnd) = splitSyllable()
-            if (
-                vEnd - vStart < 2 ||
-                vowelInfo(buffer[vStart])?.shape != VowelShape.HORN ||
-                vowelInfo(buffer[vStart + 1])?.shape != VowelShape.HORN
-            ) {
-                compoundUoHorn = false
-            }
-            reevaluateBypass()
+            return TelexEdit(0, "")
         }
-        return true
+        val afterDelete = currentWord
+        val (vStart, vEnd) = splitSyllable()
+        if (
+            vEnd - vStart < 2 ||
+            vowelInfo(buffer[vStart])?.shape != VowelShape.HORN ||
+            vowelInfo(buffer[vStart + 1])?.shape != VowelShape.HORN
+        ) {
+            compoundUoHorn = false
+        }
+        reevaluateBypass()
+        if (!disabled) {
+            repositionTone()
+        }
+        return diffEdit(afterDelete, currentWord)
     }
+
+    /**
+     * Synchronize internal buffer with a single-character backspace.
+     * Returns `true` if a character was removed from [currentWord], or `false` if already empty.
+     */
+    fun handleBackspace(): Boolean = handleBackspaceWithEdit() != null
 
     private fun hasDiacritic(): Boolean = buffer.any {
         it == 'đ' || it == 'Đ' ||
@@ -219,12 +231,27 @@ class TelexEngine(var modernTone: Boolean = true) {
             }
         }
 
-        // 3. Strict vowel-modifier w: a->ă, o->ơ, u->ư, uo->ươ (never standalone w->ư).
+        // 3. Strict vowel-modifier w: a->ă, o->ơ, u->ư, open uo->uơ (promoting to ươ with glide/coda).
         if (c == 'w' && vEnd > vStart) {
             val cluster = vowelCluster(vStart, vEnd)
             // 3a. Transform existing vowel(s).
             when (cluster) {
-                "uo", "uô", "uoi", "uôi", "uou" -> {
+                "uo", "uô" -> {
+                    val hasCoda = vEnd < buffer.size
+                    if (hasCoda) {
+                        applyShape(vStart, VowelShape.HORN)
+                        applyShape(vStart + 1, VowelShape.HORN)
+                        compoundUoHorn = true
+                    } else {
+                        applyShape(vStart + 1, VowelShape.HORN)
+                        compoundUoHorn = false
+                    }
+                    transformed = true
+                    raw.add(ch to vStart + 1)
+                    repositionTone()
+                    return diffEdit(oldText, currentWord)
+                }
+                "uoi", "uôi", "uou" -> {
                     applyShape(vStart, VowelShape.HORN)
                     applyShape(vStart + 1, VowelShape.HORN)
                     compoundUoHorn = true
@@ -355,6 +382,7 @@ class TelexEngine(var modernTone: Boolean = true) {
         // 5. Literal append + Vietnamese syllable prefix validation / auto-restore.
         buffer.add(ch)
         raw.add(ch to buffer.lastIndex)
+        promoteOpenUoHornIfClosed()
         repositionTone()
 
         if (!isValidVietnamesePrefix()) {
@@ -370,6 +398,27 @@ class TelexEngine(var modernTone: Boolean = true) {
         }
 
         return diffEdit(oldText, currentWord)
+    }
+
+    /**
+     * Promote open `uơ` to compound `ươ` once a valid glide (`i`/`u`) or Vietnamese
+     * coda follows (e.g., `nuơ + c -> nươc`, `tuơ + i -> tươi`), while keeping open
+     * `uơ` intact for words like `huơ`, `khuơ`, and `thuở`.
+     */
+    private fun promoteOpenUoHornIfClosed() {
+        val (vStart, vEnd) = splitSyllable()
+        if (vEnd - vStart < 2) return
+        val cluster = vowelCluster(vStart, vEnd)
+        val coda = lowercaseSlice(vEnd, buffer.size)
+        val shouldPromote = when {
+            cluster == "uơ" && coda.isNotEmpty() -> coda in VALID_CODAS
+            (cluster == "uơi" || cluster == "uơu") && coda.isEmpty() -> true
+            else -> false
+        }
+        if (shouldPromote) {
+            applyShape(vStart, VowelShape.HORN)
+            compoundUoHorn = true
+        }
     }
 
     /**
@@ -547,7 +596,7 @@ class TelexEngine(var modernTone: Boolean = true) {
             "eo", "eu", "êu",
             "ia", "iu",
             "oi", "ôi", "ơi",
-            "ui", "ưa", "ưi", "ưu", "uu",
+            "ui", "uơ", "ưa", "ưi", "ưu", "uu",
             "oai", "oay", "oeo",
             "uai", "uay", "uây",
             "ieu", "iêu", "yeu", "yêu",
