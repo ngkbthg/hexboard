@@ -36,8 +36,11 @@ the cursor, and make the layout your own.
   tone key removes the tone (`of → ò`, `off → of`; `as → á`, `ass → as`), type
   the doubled letter **three times** when an English word ends in it
   (`offf → off`, `asss → ass`), or switch **Vietnamese Telex** off in Settings
-  for long English sessions. Non-Vietnamese syllables (`good`, `class`, `add`,
-  `linux`, URLs, emails) stay or auto-restore to ASCII.
+  for long English sessions. Following Unikey-style free-position `dd`, words
+  starting with `d` also trigger `đ` when another `d` follows (`did → đi`,
+  `dad → đa`); press `d` one more time to revert (`didd → did`, `dadd → dad`).
+  Non-Vietnamese syllables (`good`, `class`, `add`, `linux`, URLs, emails) stay
+  or auto-restore to ASCII.
 - **Toggle:** Controlled by **Vietnamese Telex** under **Telex & Shortcuts**
   (on by default; automatically bypassed in password and email fields).
 
@@ -60,8 +63,9 @@ the cursor, and make the layout your own.
 - **Clipboard Panel:** Tap a clip to paste literally without Telex transforms,
   tap `★` to pin, `✕` to remove, or `Clear` for unpinned items. Up to 20
   entries (up to 65,536 chars each, marked `[Trimmed]` if longer) live strictly
-  in memory, and password fields and Android `EXTRA_IS_SENSITIVE` clips are
-  ignored.
+  in memory—recorded only while **PC Editing Shortcuts & Clipboard** is enabled,
+  cleared immediately if turned off—and password fields and Android
+  `EXTRA_IS_SENSITIVE` clips are ignored.
 - **QWERTY Bottom-Space Keymap:** Under **Telex & Shortcuts**, toggle **Use
   QWERTY Bottom-Space Default Keymap** to switch from Typewise's honeycomb to
   QWERTY with bottom spaces and numpad symbols (`₫` on `€/$` down-right).

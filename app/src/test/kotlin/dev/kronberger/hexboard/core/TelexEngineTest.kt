@@ -107,6 +107,10 @@ class TelexEngineTest {
     @Test
     fun freePositionDdTransformsInitialD() {
         assertEquals("đang", type("dangd"))
+        assertEquals("đi", type("did"))
+        assertEquals("did", type("didd"))
+        assertEquals("đa", type("dad"))
+        assertEquals("dad", type("dadd"))
         assertEquals("được", type("dduocjw"))
         assertEquals("được", type("duocjdw"))
         assertEquals("được", type("duowcjd"))

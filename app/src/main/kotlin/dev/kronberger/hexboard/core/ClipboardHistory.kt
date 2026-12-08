@@ -100,3 +100,57 @@ class ClipboardHistory(private val max: Int = DEFAULT_MAX, initial: List<ClipIte
         const val MAX_CLIP_LENGTH = 65_536
     }
 }
+
+/**
+ * Gates in-memory [ClipboardHistory] recording behind the user's setting:
+ * registers the system clipboard listener only while enabled, never reads or
+ * saves clips while disabled, and clears history immediately when switched off.
+ */
+class ClipboardCapture(
+    val history: ClipboardHistory = ClipboardHistory(),
+    private val registerListener: () -> Unit,
+    private val unregisterListener: () -> Unit,
+) {
+    var listening: Boolean = false
+        private set
+
+    fun sync(enabled: Boolean) {
+        if (enabled) {
+            if (!listening) {
+                registerListener()
+                listening = true
+            }
+        } else {
+            if (listening) {
+                unregisterListener()
+                listening = false
+            }
+            history.clearAll()
+        }
+    }
+
+    fun capture(enabled: Boolean, readText: () -> String?) {
+        if (!enabled) {
+            sync(false)
+            return
+        }
+        val text = readText() ?: return
+        if (text.isNotBlank()) history.add(text)
+    }
+
+    fun record(enabled: Boolean, text: String) {
+        if (!enabled) {
+            sync(false)
+            return
+        }
+        if (text.isNotBlank()) history.add(text)
+    }
+
+    fun shutdown() {
+        if (listening) {
+            unregisterListener()
+            listening = false
+        }
+        history.clearAll()
+    }
+}
