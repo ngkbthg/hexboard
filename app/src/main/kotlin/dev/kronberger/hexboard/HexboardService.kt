@@ -330,7 +330,7 @@ class HexboardService : InputMethodService() {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (cursor.reported(newSelStart, newSelEnd)) {
             recall.clear()
-            currentInputConnection?.let { telex.syncFromEditor(it, cursor, telexEnabled()) } ?: telex.reset()
+            telex.reset()
             lastWasSpace = false
             updateCaps()
         }
@@ -364,7 +364,7 @@ class HexboardService : InputMethodService() {
                 Drag.RECALL -> recallEnd(ic, action.keep)
                 Drag.MOVE -> {
                     travel = null
-                    telex.syncFromEditor(ic, cursor, telexEnabled())
+                    telex.reset()
                 }
                 Drag.SELECT -> {
                     travel = null
@@ -560,13 +560,10 @@ class HexboardService : InputMethodService() {
             return
         }
         val start = clusterStart(boundaries(before), 1)
-        val length = before.length - start
-        ic.deleteSurroundingText(length, 0)
         val from = cursor.start
-        cursor.movedBySelf(from - length)
         val deleted = before.substring(start)
-        telex.onAfterDelete(ic, cursor, deleted, telexEnabled())
-        remember(deleted, from, from - length)
+        telex.deleteBeforeCursor(ic, cursor, deleted, telexEnabled())
+        remember(deleted, from, cursor.start)
     }
 
     private fun scrubBy(ic: InputConnection, delta: Int, words: Boolean) {
@@ -714,7 +711,7 @@ class HexboardService : InputMethodService() {
         ic.endBatchEdit()
         cursor.movedBySelf(r.cursor + length)
         if (length > 0) {
-            telex.syncFromEditor(ic, cursor, telexEnabled())
+            telex.reset()
             recall.restored(length, r.cursor + length)
         }
     }

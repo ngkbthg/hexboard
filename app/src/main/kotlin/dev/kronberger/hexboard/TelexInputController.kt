@@ -1,8 +1,29 @@
 package dev.kronberger.hexboard
 
+import android.os.Build
 import android.view.inputmethod.InputConnection
 import dev.kronberger.hexboard.core.Cursor
 import dev.kronberger.hexboard.core.TelexEngine
+
+internal data class SurroundingContext(val before: CharSequence, val after: CharSequence)
+
+private fun defaultReadSurrounding(
+    ic: InputConnection,
+    beforeLength: Int,
+    afterLength: Int,
+): SurroundingContext? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        ic.getSurroundingText(beforeLength, afterLength, 0)?.let { st ->
+            TelexInputController.sliceSurrounding(st.text, st.selectionStart, st.selectionEnd)?.let { return it }
+        }
+    }
+    val after = ic.getTextAfterCursor(afterLength, 0)
+    if (!after.isNullOrEmpty() && TelexEngine.isWordChar(after[0])) {
+        return SurroundingContext(before = "", after = after)
+    }
+    val before = ic.getTextBeforeCursor(beforeLength, 0) ?: return null
+    return SurroundingContext(before = before, after = after ?: "")
+}
 
 /**
  * Coordinates [TelexEngine] with Android's [InputConnection] and Hexboard's [Cursor].
@@ -11,7 +32,11 @@ import dev.kronberger.hexboard.core.TelexEngine
  * cursor/deletion events so spacing, backspacing across spaces, and cursor
  * re-entry stay synchronized without corrupting surrounding text.
  */
-class TelexInputController(val engine: TelexEngine = TelexEngine()) {
+class TelexInputController internal constructor(
+    val engine: TelexEngine,
+    private val readSurrounding: (InputConnection, Int, Int) -> SurroundingContext?,
+) {
+    constructor(engine: TelexEngine = TelexEngine()) : this(engine, ::defaultReadSurrounding)
 
     /** Editor offset where [engine] (or [syncedAfterIsWord]) was last synchronized, or -1 if unsynced. */
     private var syncedCursor = -1
@@ -35,19 +60,18 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
             reset()
             return
         }
-        val after = ic.getTextAfterCursor(1, 0)
-        if (!after.isNullOrEmpty() && TelexEngine.isWordChar(after[0])) {
+        val ctx = readSurrounding(ic, CONTEXT_LOOKBACK, 1) ?: run {
+            reset()
+            return
+        }
+        if (ctx.after.isNotEmpty() && TelexEngine.isWordChar(ctx.after[0])) {
             engine.reset()
             syncedCursor = cursor.start
             syncedAfterIsWord = true
             return
         }
         syncedAfterIsWord = false
-        val before = ic.getTextBeforeCursor(CONTEXT_LOOKBACK, 0) ?: run {
-            reset()
-            return
-        }
-        val word = extractTrailingWord(before)
+        val word = extractTrailingWord(ctx.before)
         if (word.isEmpty()) {
             engine.reset()
             syncedCursor = cursor.start
@@ -86,6 +110,7 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
         }
 
         var availableBefore = Int.MAX_VALUE
+        var contextSynced = true
         if (cursor.known && !hadSelection) {
             if (syncedCursor == from) {
                 if (syncedAfterIsWord) {
@@ -98,21 +123,20 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
                 }
                 availableBefore = from.coerceAtLeast(0)
             } else {
-                val after = ic.getTextAfterCursor(1, 0)
-                if (!after.isNullOrEmpty() && TelexEngine.isWordChar(after[0])) {
-                    engine.reset()
-                    ic.commitText(text, 1)
-                    val newCursor = from + text.length
-                    cursor.movedBySelf(newCursor)
-                    syncedCursor = newCursor
-                    syncedAfterIsWord = true
-                    return
-                }
-                syncedAfterIsWord = false
                 val previewLen = if (hadPreview) (cursor.start - previewFrom).coerceAtLeast(0) else 0
-                val fetchedBefore = ic.getTextBeforeCursor(CONTEXT_LOOKBACK + previewLen, 0)
-                if (fetchedBefore != null) {
-                    val rawBefore = fetchedBefore.toString()
+                val ctx = readSurrounding(ic, CONTEXT_LOOKBACK + previewLen, 1)
+                if (ctx != null) {
+                    if (ctx.after.isNotEmpty() && TelexEngine.isWordChar(ctx.after[0])) {
+                        engine.reset()
+                        ic.commitText(text, 1)
+                        val newCursor = from + text.length
+                        cursor.movedBySelf(newCursor)
+                        syncedCursor = newCursor
+                        syncedAfterIsWord = true
+                        return
+                    }
+                    syncedAfterIsWord = false
+                    val rawBefore = ctx.before.toString()
                     val committedBefore =
                         if (previewLen > 0 && rawBefore.length >= previewLen) rawBefore.dropLast(previewLen) else rawBefore
                     availableBefore = committedBefore.length
@@ -124,6 +148,9 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
                             engine.hydrate(contextWord)
                         }
                     }
+                } else {
+                    syncedAfterIsWord = false
+                    contextSynced = false
                 }
             }
         }
@@ -151,7 +178,7 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
         if (cursor.known) {
             val newCursor = (from - safeDelete).coerceAtLeast(0) + edit.insertText.length
             cursor.movedBySelf(newCursor)
-            if (hadSelection) {
+            if (hadSelection || !contextSynced) {
                 syncedCursor = -1
                 syncedAfterIsWord = false
             } else {
@@ -160,6 +187,61 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
         } else {
             syncedCursor = -1
             syncedAfterIsWord = false
+        }
+    }
+
+    /**
+     * Delete [deletedText] immediately before the cursor, combining any Telex tone
+     * repositioning into a single editor batch edit and lazily resetting sync state
+     * on non-fast-path deletions.
+     */
+    fun deleteBeforeCursor(
+        ic: InputConnection,
+        cursor: Cursor,
+        deletedText: String,
+        enabled: Boolean,
+    ) {
+        val length = deletedText.length
+        if (length <= 0) return
+        val from = cursor.start
+        val targetAfterDelete = (from - length).coerceAtLeast(0)
+        if (
+            enabled &&
+            cursor.known &&
+            cursor.start == cursor.end &&
+            !syncedAfterIsWord &&
+            length == 1 &&
+            engine.currentWord.isNotEmpty() &&
+            deletedText[0] == engine.currentWord.last() &&
+            syncedCursor == from
+        ) {
+            val edit = engine.handleBackspaceWithEdit()
+            if (edit != null && (edit.deleteCount > 0 || edit.insertText.isNotEmpty())) {
+                val safeEditDelete = edit.deleteCount.coerceIn(0, targetAfterDelete)
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(length + safeEditDelete, 0)
+                if (edit.insertText.isNotEmpty()) ic.commitText(edit.insertText, 1)
+                ic.endBatchEdit()
+                val newCursor = (targetAfterDelete - safeEditDelete).coerceAtLeast(0) + edit.insertText.length
+                cursor.movedBySelf(newCursor)
+                syncedCursor = if (engine.currentWord.isNotEmpty()) newCursor else -1
+                return
+            }
+            ic.deleteSurroundingText(length, 0)
+            cursor.movedBySelf(targetAfterDelete)
+            syncedCursor = if (engine.currentWord.isNotEmpty()) targetAfterDelete else -1
+            return
+        }
+        ic.deleteSurroundingText(length, 0)
+        if (cursor.known) cursor.movedBySelf(targetAfterDelete)
+        if (!enabled) {
+            reset()
+        } else if (!cursor.known) {
+            if (length == 1) engine.handleBackspace() else reset()
+            syncedCursor = -1
+            syncedAfterIsWord = false
+        } else {
+            reset()
         }
     }
 
@@ -202,11 +284,25 @@ class TelexInputController(val engine: TelexEngine = TelexEngine()) {
             syncedCursor = if (engine.currentWord.isNotEmpty()) cursor.start else -1
             return
         }
-        syncFromEditor(ic, cursor, enabled = true)
+        reset()
     }
 
     companion object {
         const val CONTEXT_LOOKBACK = 32
+
+        internal fun sliceSurrounding(
+            text: CharSequence,
+            selectionStart: Int,
+            selectionEnd: Int,
+        ): SurroundingContext? {
+            if (selectionStart !in 0..text.length || selectionEnd !in 0..text.length) return null
+            val start = minOf(selectionStart, selectionEnd)
+            val end = maxOf(selectionStart, selectionEnd)
+            return SurroundingContext(
+                before = text.subSequence(0, start),
+                after = text.subSequence(end, text.length),
+            )
+        }
 
         /** Extract the contiguous Latin/Vietnamese word immediately preceding the cursor. */
         fun extractTrailingWord(before: CharSequence?): String {

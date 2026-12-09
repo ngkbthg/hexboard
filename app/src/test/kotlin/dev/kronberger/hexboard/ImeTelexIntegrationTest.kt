@@ -34,6 +34,7 @@ class ImeTelexIntegrationTest {
         private var compEnd = -1
         var batchDepth = 0
             private set
+        var batchCount = 0
         var blindMode = false
         var beforeFetchCount = 0
         var afterFetchCount = 0
@@ -51,6 +52,7 @@ class ImeTelexIntegrationTest {
         }
 
         override fun beginBatchEdit(): Boolean {
+            if (batchDepth == 0) batchCount++
             batchDepth++
             return true
         }
@@ -218,9 +220,7 @@ class ImeTelexIntegrationTest {
                     controller.onAfterDelete(ic, cursor, if (!cursor.known) null else "", telexEnabled)
                 } else if (ic.selStart > 0) {
                     val deleted = ic.text.substring(ic.selStart - 1, ic.selStart)
-                    ic.deleteSurroundingText(1, 0)
-                    cursor.movedBySelf(cursor.start - 1)
-                    controller.onAfterDelete(ic, cursor, deleted, telexEnabled)
+                    controller.deleteBeforeCursor(ic, cursor, deleted, telexEnabled)
                 }
             }
         }
@@ -240,7 +240,7 @@ class ImeTelexIntegrationTest {
         fun moveCursorExternally(start: Int, end: Int = start) {
             ic.setSelection(start, end)
             if (cursor.reported(ic.selStart, ic.selEnd)) {
-                controller.syncFromEditor(ic, cursor, telexEnabled)
+                controller.reset()
             }
         }
     }
@@ -551,22 +551,28 @@ class ImeTelexIntegrationTest {
         // Editor confirms our committed selection before external cursor navigation begins.
         h.cursor.reported(h.ic.selStart, h.ic.selEnd)
 
-        // External cursor movement triggers syncFromEditor once; subsequent typing uses 0 IPC calls.
+        // External cursor movements invalidate lazily with 0 IPC reads until the next keystroke.
+        h.moveCursorExternally(0)
         h.moveCursorExternally(3) // end of "xin", followed by space
+        assertEquals(1, h.ic.beforeFetchCount)
+        assertEquals(1, h.ic.afterFetchCount)
+        h.type(" ")
         assertEquals(2, h.ic.beforeFetchCount)
         assertEquals(2, h.ic.afterFetchCount)
-        h.type(" ")
         h.type("telex")
         assertEquals(2, h.ic.beforeFetchCount)
         assertEquals(2, h.ic.afterFetchCount)
 
         h.cursor.reported(h.ic.selStart, h.ic.selEnd)
 
-        // Mid-word cursor placement fetches once during syncFromEditor, then commits without IPC calls.
+        // Mid-word cursor placement also triggers 0 IPC reads; the first typed char reads only afterCursor.
         h.moveCursorExternally(1) // inside "xin"
         assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(2, h.ic.afterFetchCount)
+        h.type("a")
+        assertEquals(2, h.ic.beforeFetchCount)
         assertEquals(3, h.ic.afterFetchCount)
-        h.type("ab")
+        h.type("b")
         assertEquals("xabin telex chào việt nam", h.ic.text)
         assertEquals(2, h.ic.beforeFetchCount)
         assertEquals(3, h.ic.afterFetchCount)
@@ -583,20 +589,177 @@ class ImeTelexIntegrationTest {
         }
         assertEquals("hoàn", ic.text)
         assertEquals(4, ic.selStart)
+        while (!cursor.reported(ic.selStart, ic.selEnd)) {
+            // Drain pending cursor reports from typing "hoanf".
+        }
 
-        // Deleting 'n' must shift traditional tone from 'à' back onto 'ò' -> "hòa".
+        // Deleting 'n' must shift traditional tone from 'à' back onto 'ò' -> "hòa" in one batch.
+        ic.ops.clear()
+        ic.batchCount = 0
         val deleted = ic.text.substring(ic.selStart - 1, ic.selStart)
-        ic.deleteSurroundingText(1, 0)
-        cursor.movedBySelf(cursor.start - 1)
-        controller.onAfterDelete(ic, cursor, deleted, enabled = true)
+        controller.deleteBeforeCursor(ic, cursor, deleted, enabled = true)
 
+        assertEquals(1, ic.batchCount)
+        assertEquals(0, ic.batchDepth)
+        assertEquals(listOf(Op.Delete(3, 0), Op.Commit("òa")), ic.ops)
         assertEquals("hòa", ic.text)
         assertEquals(3, ic.selStart)
         assertEquals(3, cursor.start)
+        assertEquals(false, cursor.reported(3, 3))
+        assertEquals(true, cursor.reported(3, 3))
 
         // Re-typing 'n' moves traditional tone forward again -> "hoàn".
         controller.commitTypedText(ic, cursor, "n", previewFrom = -1, enabled = true) {}
         assertEquals("hoàn", ic.text)
         assertEquals(4, ic.selStart)
+    }
+
+    @Test
+    fun modernToneRepositionsOnBackspaceInSingleBatch() {
+        val ic = FakeInputConnection()
+        val cursor = Cursor().apply { reset(0, 0) }
+        val controller = TelexInputController(TelexEngine(modernTone = true))
+
+        for (ch in "uays") {
+            controller.commitTypedText(ic, cursor, ch.toString(), previewFrom = -1, enabled = true) {}
+        }
+        assertEquals("uáy", ic.text)
+
+        ic.ops.clear()
+        ic.batchCount = 0
+        val deleted = ic.text.substring(ic.selStart - 1, ic.selStart)
+        controller.deleteBeforeCursor(ic, cursor, deleted, enabled = true)
+
+        assertEquals(1, ic.batchCount)
+        assertEquals(0, ic.batchDepth)
+        assertEquals(listOf(Op.Delete(3, 0), Op.Commit("úa")), ic.ops)
+        assertEquals("úa", ic.text)
+        assertEquals(2, ic.selStart)
+        assertEquals(2, cursor.start)
+    }
+
+    @Test
+    fun backspaceAcrossSpaceSkipsEagerContextSync() {
+        val h = Harness()
+        h.type("an ")
+        assertEquals("an ", h.ic.text)
+        assertEquals(1, h.ic.beforeFetchCount)
+        assertEquals(1, h.ic.afterFetchCount)
+
+        h.backspace()
+        assertEquals("an", h.ic.text)
+        assertEquals(1, h.ic.beforeFetchCount)
+        assertEquals(1, h.ic.afterFetchCount)
+
+        h.type("s")
+        assertEquals("án", h.ic.text)
+        assertEquals(2, h.ic.beforeFetchCount)
+        assertEquals(2, h.ic.afterFetchCount)
+    }
+
+    @Test
+    fun sliceSurroundingHandlesNormalReversedAndInvalidBounds() {
+        val collapsed = TelexInputController.sliceSurrounding("hello", 2, 2)!!
+        assertEquals("he", collapsed.before.toString())
+        assertEquals("llo", collapsed.after.toString())
+
+        val normal = TelexInputController.sliceSurrounding("hello world", 2, 7)!!
+        assertEquals("he", normal.before.toString())
+        assertEquals("orld", normal.after.toString())
+
+        val reversed = TelexInputController.sliceSurrounding("hello world", 7, 2)!!
+        assertEquals("he", reversed.before.toString())
+        assertEquals("orld", reversed.after.toString())
+
+        val empty = TelexInputController.sliceSurrounding("", 0, 0)!!
+        assertEquals("", empty.before.toString())
+        assertEquals("", empty.after.toString())
+
+        assertEquals(null, TelexInputController.sliceSurrounding("hi", -1, 1))
+        assertEquals(null, TelexInputController.sliceSurrounding("hi", 1, -1))
+        assertEquals(null, TelexInputController.sliceSurrounding("hi", 0, 3))
+        assertEquals(null, TelexInputController.sliceSurrounding("hi", 3, 0))
+    }
+
+    @Test
+    fun singleIpcSurroundingContextReaderReplacesDualFetches() {
+        val ic = FakeInputConnection()
+        val cursor = Cursor().apply { reset(0, 0) }
+        var surroundingFetchCount = 0
+        val controller = TelexInputController(TelexEngine()) { _, beforeLen, afterLen ->
+            surroundingFetchCount++
+            val start = (ic.selStart - beforeLen).coerceAtLeast(0)
+            val end = (ic.selEnd + afterLen).coerceAtMost(ic.text.length)
+            TelexInputController.sliceSurrounding(
+                ic.text.substring(start, end),
+                ic.selStart - start,
+                ic.selEnd - start,
+            )
+        }
+
+        fun typeAll(text: String) {
+            for (ch in text) {
+                controller.commitTypedText(ic, cursor, ch.toString(), previewFrom = -1, enabled = true) {}
+            }
+        }
+
+        typeAll("viet nam")
+        assertEquals("viet nam", ic.text)
+        assertEquals(1, surroundingFetchCount)
+
+        while (!cursor.reported(ic.selStart, ic.selEnd)) {}
+        ic.setSelection(4, 4)
+        if (cursor.reported(4, 4)) controller.reset()
+        assertEquals(1, surroundingFetchCount)
+
+        typeAll("ej")
+        assertEquals("việt nam", ic.text)
+        assertEquals(2, surroundingFetchCount)
+
+        while (!cursor.reported(ic.selStart, ic.selEnd)) {}
+        ic.setSelection(1, 1)
+        if (cursor.reported(1, 1)) controller.reset()
+        assertEquals(2, surroundingFetchCount)
+
+        typeAll("ab")
+        assertEquals("vabiệt nam", ic.text)
+        assertEquals(3, surroundingFetchCount)
+
+        // Preview stripping via single-IPC reader.
+        ic.seed("ca")
+        cursor.reset(2, 2)
+        controller.reset()
+        ic.setComposingText("a", 1)
+        cursor.movedBySelf(3)
+        controller.commitTypedText(ic, cursor, "a", previewFrom = 2, enabled = true) {}
+        assertEquals("câ", ic.text)
+        assertEquals(4, surroundingFetchCount)
+
+        assertEquals(0, ic.beforeFetchCount)
+        assertEquals(0, ic.afterFetchCount)
+    }
+
+    @Test
+    fun onAfterDeleteFallbackStillRepositionsSingleCharScrub() {
+        val ic = FakeInputConnection()
+        val cursor = Cursor().apply { reset(0, 0) }
+        val controller = TelexInputController(TelexEngine(modernTone = false))
+
+        for (ch in "hoanf") {
+            controller.commitTypedText(ic, cursor, ch.toString(), previewFrom = -1, enabled = true) {}
+        }
+        assertEquals("hoàn", ic.text)
+
+        val deleted = ic.text.substring(3, 4)
+        ic.beginBatchEdit()
+        ic.setSelection(3, 4)
+        ic.commitText("", 1)
+        ic.endBatchEdit()
+        cursor.movedBySelf(3)
+        controller.onAfterDelete(ic, cursor, deleted, enabled = true)
+
+        assertEquals("hòa", ic.text)
+        assertEquals(3, ic.selStart)
+        assertEquals(3, cursor.start)
     }
 }
