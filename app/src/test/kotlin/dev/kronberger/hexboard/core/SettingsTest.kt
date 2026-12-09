@@ -24,6 +24,7 @@ class SettingsTest {
                 "telex",
                 "editing_shortcuts",
                 "qwerty_keymap",
+                "extra_math_keymap",
                 "auto_caps",
                 "double_space",
                 "haptics",

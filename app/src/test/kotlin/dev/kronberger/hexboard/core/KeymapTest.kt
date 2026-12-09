@@ -241,6 +241,175 @@ class KeymapTest {
         val customLoaded = Keymaps.load(Presets.GERMAN.text, editingShortcuts = true, qwertyDefault = true)
         assertEquals("z", customLoaded.letters[Axial.fromRowCol(0, 4)]?.face?.label)
     }
+
+    @Test
+    fun extraMathPresetParsesAllKeysAndToggleReplacesDefault() {
+        assertEquals("extra_math_keymap", Settings.extraMathKeymap.key)
+        assertEquals("ExtraMath Layout", Settings.extraMathKeymap.title)
+        assertEquals(false, Settings.extraMathKeymap.default)
+        assertTrue(Settings.extraMathKeymap in Settings.all)
+        assertTrue(Presets.EXTRA_MATH in Presets.all)
+
+        val parsed = Keymaps.parse(Presets.EXTRA_MATH.text)
+        val letterTexts = parsed.letters.keys
+            .mapNotNull { (it.face.action as? KeyAction.Text)?.text }
+            .filter { it.length == 1 && it[0] in 'a'..'z' }
+            .sorted()
+        assertEquals(('a'..'z').map { it.toString() }, letterTexts)
+
+        // Check punctuation and bracket math bindings.
+        val colonSlash = parsed.symbols[Axial.fromRowCol(3, 6)]!!
+        assertEquals(":", colonSlash.face.label)
+        assertEquals(";", colonSlash.lower?.label)
+        assertEquals("∴", colonSlash.longPress)
+        assertEquals("∵", colonSlash.alternates[Direction.UP_LEFT])
+        assertEquals("∈", colonSlash.alternates[Direction.DOWN_LEFT])
+        assertEquals("∉", colonSlash.alternates[Direction.DOWN_RIGHT])
+
+        val cmp = parsed.symbols[Axial.fromRowCol(3, 0)]!!
+        assertEquals("≥", cmp.alternates[Direction.UP_LEFT])
+        assertEquals("»", cmp.alternates[Direction.UP_RIGHT])
+        assertEquals("≤", cmp.alternates[Direction.DOWN_LEFT])
+        assertEquals("«", cmp.alternates[Direction.DOWN_RIGHT])
+
+        val lBracket = parsed.symbols[Axial.fromRowCol(1, 5)]!!
+        assertEquals("⌊", lBracket.alternates[Direction.UP_LEFT])
+        assertEquals("⟨", lBracket.alternates[Direction.DOWN_LEFT])
+        assertEquals("{", lBracket.alternates[Direction.DOWN_RIGHT])
+
+        val rBracket = parsed.symbols[Axial.fromRowCol(1, 6)]!!
+        assertEquals("⌋", rBracket.alternates[Direction.UP_LEFT])
+        assertEquals("⟩", rBracket.alternates[Direction.DOWN_LEFT])
+        assertEquals("}", rBracket.alternates[Direction.DOWN_RIGHT])
+
+        val pipeSlash = parsed.symbols[Axial.fromRowCol(3, 4)]!!
+        assertEquals("÷", pipeSlash.longPress)
+        assertEquals("√", pipeSlash.alternates[Direction.UP_LEFT])
+        assertEquals("∛", pipeSlash.alternates[Direction.DOWN_LEFT])
+        assertEquals("\\", pipeSlash.alternates[Direction.DOWN_RIGHT])
+
+        // Check arithmetic & operators (preserving exact Unicode minus, middle dot, etc.).
+        val plus = parsed.symbols.keys.single { it.face.label == "+" }
+        assertEquals("±", plus.longPress)
+        assertEquals("∓", plus.alternates[Direction.UP_LEFT])
+        assertEquals("⊕", plus.alternates[Direction.DOWN_LEFT])
+        assertEquals("∑", plus.alternates[Direction.DOWN_RIGHT])
+
+        val minus = parsed.symbols.keys.single { it.face.label == "_" && it.lower?.label == "-" }
+        assertEquals("\u2212", minus.longPress)
+        assertEquals("↔", minus.alternates[Direction.UP_LEFT])
+        assertEquals("←", minus.alternates[Direction.DOWN_LEFT])
+        assertEquals("→", minus.alternates[Direction.DOWN_RIGHT])
+
+        val mul = parsed.symbols.keys.single { it.face.label == "`" && it.lower?.label == "*" }
+        assertEquals("×", mul.longPress)
+        assertEquals("\u00B7", mul.alternates[Direction.UP_LEFT])
+        assertEquals("⊗", mul.alternates[Direction.DOWN_LEFT])
+        assertEquals("∏", mul.alternates[Direction.DOWN_RIGHT])
+
+        val eq = parsed.symbols.keys.single { it.face.label == "=" }
+        assertEquals("≠", eq.longPress)
+        assertEquals("≈", eq.alternates[Direction.UP_LEFT])
+        assertEquals("≡", eq.alternates[Direction.DOWN_LEFT])
+        assertEquals("⇒", eq.alternates[Direction.DOWN_RIGHT])
+
+        val tilde = parsed.symbols.keys.single { it.face.label == "~" && it.lower?.label == "^" }
+        assertEquals("≃", tilde.longPress)
+        assertEquals("\u223C", tilde.alternates[Direction.UP_LEFT])
+        assertEquals("≅", tilde.alternates[Direction.DOWN_LEFT])
+        assertEquals("¬", tilde.alternates[Direction.DOWN_RIGHT])
+
+        val pct = parsed.symbols.keys.single { it.face.label == "%" }
+        assertEquals("‰", pct.longPress)
+        assertEquals("‱", pct.alternates[Direction.UP_LEFT])
+        assertEquals("°", pct.alternates[Direction.DOWN_LEFT])
+        assertEquals("∠", pct.alternates[Direction.DOWN_RIGHT])
+
+        // Check logic, sets, calculus & Greek constants.
+        val amp = parsed.symbols.keys.single { it.face.label == "&" }
+        assertEquals("∧", amp.longPress)
+        assertEquals("∨", amp.alternates[Direction.UP_LEFT])
+        assertEquals("∩", amp.alternates[Direction.DOWN_LEFT])
+        assertEquals("∪", amp.alternates[Direction.DOWN_RIGHT])
+
+        val hash = parsed.symbols.keys.single { it.face.label == "#" }
+        assertEquals("∫", hash.longPress)
+        assertEquals("∂", hash.alternates[Direction.UP_LEFT])
+        assertEquals("∇", hash.alternates[Direction.DOWN_LEFT])
+        assertEquals("\u2206", hash.alternates[Direction.DOWN_RIGHT])
+
+        val at = parsed.symbols.keys.single { it.face.label == "@" }
+        assertEquals("π", at.longPress)
+        assertEquals("θ", at.alternates[Direction.UP_LEFT])
+        assertEquals("λ", at.alternates[Direction.DOWN_LEFT])
+        assertEquals("μ", at.alternates[Direction.DOWN_RIGHT])
+
+        // Check digits 0..9 superscripts, subscripts, and extras.
+        val superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+        val subscripts = "₀₁₂₃₄₅₆₇₈₉"
+        for (d in 0..9) {
+            val k = parsed.symbols.keys.single { it.face.label == d.toString() }
+            assertEquals(superscripts[d].toString(), k.alternates[Direction.UP])
+            assertEquals(subscripts[d].toString(), k.alternates[Direction.DOWN])
+        }
+        val k0 = parsed.symbols.keys.single { it.face.label == "0" }
+        assertEquals("°", k0.longPress)
+        assertEquals("∅", k0.alternates[Direction.DOWN_LEFT])
+        val k1 = parsed.symbols.keys.single { it.face.label == "1" }
+        assertEquals("½", k1.longPress)
+        assertNull(k1.alternates[Direction.UP_LEFT])
+        assertEquals("⅓", k1.alternates[Direction.DOWN_LEFT])
+        assertEquals("¼", k1.alternates[Direction.DOWN_RIGHT])
+        val k2 = parsed.symbols.keys.single { it.face.label == "2" }
+        assertEquals("⅔", k2.longPress)
+        assertEquals("√", k2.alternates[Direction.DOWN_LEFT])
+        val k3 = parsed.symbols.keys.single { it.face.label == "3" }
+        assertEquals("¾", k3.longPress)
+        assertEquals("∛", k3.alternates[Direction.DOWN_LEFT])
+        val k8 = parsed.symbols.keys.single { it.face.label == "8" }
+        assertEquals("∞", k8.longPress)
+
+        // Verify Keyboard.resolve works cleanly for digit alternates/holds and math holds/swipes.
+        val kb = Keyboard(parsed.letters, parsed.symbols)
+        assertEquals(KeyAction.Text("⁰"), kb.resolve(k0, Gesture.Swipe(Direction.UP)))
+        assertEquals(KeyAction.Text("₀"), kb.resolve(k0, Gesture.Swipe(Direction.DOWN)))
+        assertEquals(KeyAction.Text("°"), kb.resolve(k0, Gesture.Hold))
+        assertEquals(KeyAction.Text("∅"), kb.resolve(k0, Gesture.Swipe(Direction.DOWN_LEFT)))
+        assertEquals(KeyAction.Text("≠"), kb.resolve(eq, Gesture.Hold))
+        assertEquals(KeyAction.Text("⇒"), kb.resolve(eq, Gesture.Swipe(Direction.DOWN_RIGHT)))
+        assertEquals(KeyAction.Text("∫"), kb.resolve(hash, Gesture.Hold))
+        assertEquals(KeyAction.Text("\u2206"), kb.resolve(hash, Gesture.Swipe(Direction.DOWN_RIGHT)))
+        assertEquals(KeyAction.Text("π"), kb.resolve(at, Gesture.Hold))
+        assertEquals(KeyAction.Text("Π"), kb.resolve(at, Gesture.HoldUp))
+        assertEquals(KeyAction.Text("÷"), kb.resolve(pipeSlash, Gesture.Hold))
+        assertEquals(KeyAction.Text("√"), kb.resolve(pipeSlash, Gesture.Swipe(Direction.UP_LEFT)))
+        assertEquals(KeyAction.Text("\\"), kb.resolve(pipeSlash, Gesture.Swipe(Direction.DOWN_RIGHT)))
+
+        // Round-trip via write -> parse preserves exact keys.
+        val rewritten = Keymaps.parse(Keymaps.write(parsed))
+        assertEquals(parsed.letters.keys, rewritten.letters.keys)
+        assertEquals(parsed.symbols.keys, rewritten.symbols.keys)
+
+        // Toggle ON replaces default, takes precedence over qwertyDefault if both set, and cooperates with editingShortcuts.
+        val extraMathLoaded = Keymaps.load(null, editingShortcuts = false, extraMathDefault = true)
+        assertEquals(parsed.letters.keys, extraMathLoaded.letters.keys)
+        assertEquals(parsed.symbols.keys, extraMathLoaded.symbols.keys)
+        assertTrue(Keymaps.isDefault(extraMathLoaded, extraMathDefault = true))
+        assertTrue(Keymaps.isBuiltInDefault(extraMathLoaded))
+        assertEquals(false, Keymaps.isDefault(extraMathLoaded, qwertyDefault = true))
+
+        val precedence = Keymaps.load(null, editingShortcuts = false, qwertyDefault = true, extraMathDefault = true)
+        assertEquals(parsed.symbols.keys, precedence.symbols.keys)
+
+        val extraMathShortcuts = Keymaps.load(null, editingShortcuts = true, extraMathDefault = true)
+        assertEquals("selectall", extraMathShortcuts.letters.keys.single { it.face.label == "a" }.longPress)
+        assertEquals("clipboard", extraMathShortcuts.letters.keys.single { it.face.label == "b" }.longPress)
+        assertEquals("∫", extraMathShortcuts.symbols.keys.single { it.face.label == "#" }.longPress)
+
+        // Explicit custom keymap still overrides extraMathDefault.
+        val customLoaded2 = Keymaps.load(Presets.GERMAN.text, editingShortcuts = true, extraMathDefault = true)
+        assertEquals("z", customLoaded2.letters[Axial.fromRowCol(0, 4)]?.face?.label)
+    }
 }
 
 /** The layers as they were defined in Kotlin before keymaps were text. */

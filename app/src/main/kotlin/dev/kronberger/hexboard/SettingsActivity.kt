@@ -116,28 +116,51 @@ class SettingsActivity : Activity() {
                 ),
             ),
         )
+        lateinit var qwertySwitch: Switch
+        lateinit var extraMathSwitch: Switch
+        fun clearDefaultStoredKeymap() {
+            val stored = prefs.keymap ?: return
+            val parsed = runCatching { Keymaps.parse(stored) }.getOrNull()
+            if (parsed == null || Keymaps.isBuiltInDefault(parsed)) {
+                prefs.keymap = null
+            } else {
+                Toast.makeText(
+                    this,
+                    "Custom keymap active; pick a default preset in Keymap to switch.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        val (qwertyRow, qSwitch) = toggleRowWithSwitch(
+            Settings.qwertyKeymap,
+            "Replace the default keymap with QWERTY bottom-space layout & numpad symbols",
+        ) { enabled ->
+            if (enabled) {
+                prefs[Settings.extraMathKeymap] = false
+                extraMathSwitch.isChecked = false
+            }
+            clearDefaultStoredKeymap()
+        }
+        qwertySwitch = qSwitch
+        val (extraMathRow, mSwitch) = toggleRowWithSwitch(
+            Settings.extraMathKeymap,
+            "Replace the default keymap with QWERTY bottom-space + math operators, Greek symbols & super/subscripts",
+        ) { enabled ->
+            if (enabled) {
+                prefs[Settings.qwertyKeymap] = false
+                qwertySwitch.isChecked = false
+            }
+            clearDefaultStoredKeymap()
+        }
+        extraMathSwitch = mSwitch
         column.addView(
             look.group(
                 "Telex & Shortcuts",
                 listOf(
                     toggleRow(Settings.telex, "Type Vietnamese accents with Telex"),
                     toggleRow(Settings.editingShortcuts, "Hold A/Z/Y/X/C/V to edit, hold B for in-memory Clipboard (captures while keyboard is open; replaces Hold A → ä)"),
-                    toggleRow(
-                        Settings.qwertyKeymap,
-                        "Replace the default keymap with QWERTY bottom-space layout & numpad symbols",
-                    ) {
-                        val stored = prefs.keymap ?: return@toggleRow
-                        val parsed = runCatching { Keymaps.parse(stored) }.getOrNull()
-                        if (parsed == null || Keymaps.isDefault(parsed, false) || Keymaps.isDefault(parsed, true)) {
-                            prefs.keymap = null
-                        } else {
-                            Toast.makeText(
-                                this,
-                                "Custom keymap active; pick a default preset in Keymap to switch.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                    },
+                    qwertyRow,
+                    extraMathRow,
                 ),
             ),
         )
@@ -198,17 +221,25 @@ class SettingsActivity : Activity() {
         is ColorSetting -> colorRow(s)
     }
 
-    private fun toggleRow(t: Toggle, summary: String? = null, onToggle: (Boolean) -> Unit = {}): View {
+    private fun toggleRow(t: Toggle, summary: String? = null, onToggle: (Boolean) -> Unit = {}): View =
+        toggleRowWithSwitch(t, summary, onToggle).first
+
+    private fun toggleRowWithSwitch(
+        t: Toggle,
+        summary: String? = null,
+        onToggle: (Boolean) -> Unit = {},
+    ): Pair<View, Switch> {
         val switch = Switch(this).apply {
             isChecked = prefs[t]
             isClickable = false
             isFocusable = false
         }
-        return look.row(t.title, summary = summary, end = switch) {
+        val row = look.row(t.title, summary = summary, end = switch) {
             switch.isChecked = !switch.isChecked
             prefs[t] = switch.isChecked
             onToggle(switch.isChecked)
         }
+        return row to switch
     }
 
     private fun choiceRow(c: Choice): View = look.row(c.title, c.options[prefs[c]], look.chevron()) {

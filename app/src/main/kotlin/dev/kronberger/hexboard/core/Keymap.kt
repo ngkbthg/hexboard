@@ -169,22 +169,40 @@ object Keymaps {
     /** The QWERTY bottom-space preset's keymap. */
     val qwertyDefault: Keymap by lazy { parse(Presets.QWERTY_BOTTOM_SPACE.text) }
 
-    fun defaultFor(qwertyDefault: Boolean): Keymap = if (qwertyDefault) this.qwertyDefault else default
+    /** The ExtraMath preset's keymap. */
+    val extraMathDefault: Keymap by lazy { parse(Presets.EXTRA_MATH.text) }
 
-    fun defaultPreset(qwertyDefault: Boolean): Preset =
-        if (qwertyDefault) Presets.QWERTY_BOTTOM_SPACE else Presets.DEFAULT
+    fun defaultFor(qwertyDefault: Boolean = false, extraMathDefault: Boolean = false): Keymap = when {
+        extraMathDefault -> this.extraMathDefault
+        qwertyDefault -> this.qwertyDefault
+        else -> default
+    }
+
+    fun defaultPreset(qwertyDefault: Boolean = false, extraMathDefault: Boolean = false): Preset = when {
+        extraMathDefault -> Presets.EXTRA_MATH
+        qwertyDefault -> Presets.QWERTY_BOTTOM_SPACE
+        else -> Presets.DEFAULT
+    }
 
     /** [text] parsed, or the default keymap when there is none or it does not parse. */
-    fun load(text: String?): Keymap = load(text, editingShortcuts = false, qwertyDefault = false)
+    fun load(text: String?): Keymap = load(text, editingShortcuts = false, qwertyDefault = false, extraMathDefault = false)
 
     /**
      * [text] parsed, optionally applying default PC editing shortcuts when
-     * [editingShortcuts] is enabled and falling back to QWERTY bottom-space
-     * when [qwertyDefault] is enabled. Explicit rules in custom [text] take
-     * priority over shortcut defaults.
+     * [editingShortcuts] is enabled and falling back to ExtraMath or QWERTY
+     * bottom-space when enabled. Explicit rules in custom [text] take priority
+     * over shortcut defaults.
      */
-    fun load(text: String?, editingShortcuts: Boolean, qwertyDefault: Boolean = false): Keymap =
-        applyEditingShortcuts(text?.let { runCatching { parse(it) }.getOrNull() } ?: defaultFor(qwertyDefault), text, editingShortcuts)
+    fun load(
+        text: String?,
+        editingShortcuts: Boolean,
+        qwertyDefault: Boolean = false,
+        extraMathDefault: Boolean = false,
+    ): Keymap = applyEditingShortcuts(
+        text?.let { runCatching { parse(it) }.getOrNull() } ?: defaultFor(qwertyDefault, extraMathDefault),
+        text,
+        editingShortcuts,
+    )
 
     /**
      * Apply default PC editing shortcuts to [keymap] when [enabled] is true.
@@ -197,10 +215,14 @@ object Keymaps {
     }
 
     /** Whether [keymap] has exactly the active default's keys, whatever its text looks like. */
-    fun isDefault(keymap: Keymap, qwertyDefault: Boolean = false): Boolean {
-        val target = defaultFor(qwertyDefault)
+    fun isDefault(keymap: Keymap, qwertyDefault: Boolean = false, extraMathDefault: Boolean = false): Boolean {
+        val target = defaultFor(qwertyDefault, extraMathDefault)
         return keymap.letters.keys == target.letters.keys && keymap.symbols.keys == target.symbols.keys
     }
+
+    /** Whether [keymap] matches any built-in default preset (`DEFAULT`, `QWERTY_BOTTOM_SPACE`, or `EXTRA_MATH`). */
+    fun isBuiltInDefault(keymap: Keymap): Boolean =
+        isDefault(keymap) || isDefault(keymap, qwertyDefault = true) || isDefault(keymap, extraMathDefault = true)
 
     /** Parse [text]; throws [KeymapError] for the first problem found. */
     fun parse(text: String): Keymap {
@@ -447,5 +469,59 @@ z x c v b n m
 """ + ACTION_EXAMPLES,
     )
 
-    val all = listOf(DEFAULT, QWERTY_BOTTOM_SPACE, GERMAN, ENGLISH)
+    val EXTRA_MATH = Preset(
+        "ExtraMath",
+        HELP + "\n" + """[letters]
+· q w e r i o
+a s t y u l p
+⇧ d f g h j k ⌫
+z x c v b n m
+· 😊/123 ,/.:fixed ␣:move ␣ !/?:fixed ⏎:select
+
+[symbols]
+· ~/^ 1 2 3 @ #
+€/$:fixed + 4 5 6 [/(:fixed ]/):fixed
+⇧ _/- 7 8 9 = `/* ⌫
+>/<:fixed % & 0 |//:fixed "/' :/;
+· 😊/ABC ,/.:fixed ␣:move ␣ !/?:fixed ⏎:select
+
+[keys]
+,/. up-left=" up-right=' down-left=; down-right=:
+!/? up-left=( up-right=) down-left=- down-right=@
+>/< up-left=≥ up-right=» down-left=≤ down-right=«
+€/$ down-right=₫
+[/( up-left=⌊ down-left=⟨ down-right={
+]/) up-left=⌋ down-left=⟩ down-right=}
+|// hold=÷ up-left=√ down-left=∛ down-right=\
+
+# Arithmetic & operators
++ hold=± up-left=∓ down-left=⊕ down-right=∑
+_/- hold=− up-left=↔ down-left=← down-right=→
+`/* hold=× up-left=· down-left=⊗ down-right=∏
+= hold=≠ up-left=≈ down-left=≡ down-right=⇒
+~/^ hold=≃ up-left=∼ down-left=≅ down-right=¬
+% hold=‰ up-left=‱ down-left=° down-right=∠
+
+# Logic, sets, calculus & Greek constants
+& hold=∧ up-left=∨ down-left=∩ down-right=∪
+hash hold=∫ up-left=∂ down-left=∇ down-right=∆
+@ hold=π up-left=θ down-left=λ down-right=μ
+:/; hold=∴ up-left=∵ down-left=∈ down-right=∉
+
+# Digits: swipe up for superscripts, down for subscripts, hold/diagonals for extras
+0 up=⁰ down=₀ hold=° down-left=∅
+1 up=¹ down=₁ hold=½ down-left=⅓ down-right=¼
+2 up=² down=₂ hold=⅔ down-left=√
+3 up=³ down=₃ hold=¾ down-left=∛
+4 up=⁴ down=₄
+5 up=⁵ down=₅
+6 up=⁶ down=₆
+7 up=⁷ down=₇
+8 up=⁸ down=₈ hold=∞
+9 up=⁹ down=₉
+
+""" + ACTION_EXAMPLES,
+    )
+
+    val all = listOf(DEFAULT, QWERTY_BOTTOM_SPACE, EXTRA_MATH, GERMAN, ENGLISH)
 }

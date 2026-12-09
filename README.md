@@ -71,6 +71,11 @@ the cursor, and make the layout your own.
 - **QWERTY Bottom-Space Keymap:** Under **Telex & Shortcuts**, toggle **Use
   QWERTY Bottom-Space Default Keymap** to switch from Typewise's honeycomb to
   QWERTY with bottom spaces and numpad symbols (`₫` on `€/$` down-right).
+- **ExtraMath Layout:** Under **Telex & Shortcuts**, toggle **ExtraMath
+  Layout** for QWERTY bottom-space with math operators (`±`, `×`, `÷`, `√`,
+  `≠`, `≈`, `⇒`, `∑`, `∏`), logic/calculus/Greek symbols (`∧`, `∨`, `∩`, `∪`,
+  `∫`, `∂`, `∇`, `∆`, `π`, `θ`, `λ`, `μ`), and digit superscripts, subscripts,
+  and fractions.
   Hexboard's original typing and gesture settings live under **More**.
 
 ## Install

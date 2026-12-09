@@ -54,7 +54,7 @@ class KeymapActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setHorizontallyScrolling(true)
-            val fallback = Keymaps.defaultPreset(prefs[Settings.qwertyKeymap]).text
+            val fallback = Keymaps.defaultPreset(prefs[Settings.qwertyKeymap], prefs[Settings.extraMathKeymap]).text
             setText(savedInstanceState?.getString(DRAFT) ?: prefs.keymap ?: fallback)
         }
 
@@ -98,7 +98,13 @@ class KeymapActivity : Activity() {
         }
         problem.text = ""
         // The default preset is stored as no keymap, so it follows updates.
-        prefs.keymap = text.takeUnless { Keymaps.isDefault(keymap, qwertyDefault = prefs[Settings.qwertyKeymap]) }
+        prefs.keymap = text.takeUnless {
+            Keymaps.isDefault(
+                keymap,
+                qwertyDefault = prefs[Settings.qwertyKeymap],
+                extraMathDefault = prefs[Settings.extraMathKeymap],
+            )
+        }
         Toast.makeText(this, "Saved. The keyboard uses it the next time it opens.", Toast.LENGTH_SHORT).show()
     }
 

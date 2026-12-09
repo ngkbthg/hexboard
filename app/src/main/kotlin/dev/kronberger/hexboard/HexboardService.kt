@@ -124,6 +124,7 @@ class HexboardService : InputMethodService() {
     private var loadedKeymap: String? = null
     private var loadedEditingShortcuts = false
     private var loadedQwertyKeymap = false
+    private var loadedExtraMathKeymap = false
     private var keymapLoaded = false
     /** Fetched again whenever the keyboard opens; see [Prefs.of] on why. */
     private lateinit var prefs: Prefs
@@ -275,12 +276,27 @@ class HexboardService : InputMethodService() {
         val text = prefs.keymap
         val shortcuts = prefs[Settings.editingShortcuts]
         val qwerty = prefs[Settings.qwertyKeymap]
-        if (keymapLoaded && text == loadedKeymap && shortcuts == loadedEditingShortcuts && qwerty == loadedQwertyKeymap) return
+        val extraMath = prefs[Settings.extraMathKeymap]
+        if (
+            keymapLoaded &&
+            text == loadedKeymap &&
+            shortcuts == loadedEditingShortcuts &&
+            qwerty == loadedQwertyKeymap &&
+            extraMath == loadedExtraMathKeymap
+        ) {
+            return
+        }
         keymapLoaded = true
         loadedKeymap = text
         loadedEditingShortcuts = shortcuts
         loadedQwertyKeymap = qwerty
-        val keymap = Keymaps.load(text, editingShortcuts = shortcuts, qwertyDefault = qwerty)
+        loadedExtraMathKeymap = extraMath
+        val keymap = Keymaps.load(
+            text,
+            editingShortcuts = shortcuts,
+            qwertyDefault = qwerty,
+            extraMathDefault = extraMath,
+        )
         keyboard.setLayouts(keymap.letters, keymap.symbols)
     }
 

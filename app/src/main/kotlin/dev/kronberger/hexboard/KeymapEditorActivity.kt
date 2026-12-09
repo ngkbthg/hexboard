@@ -105,7 +105,12 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
     // Again on every return, since the text editor may have changed the keymap.
     override fun onResume() {
         super.onResume()
-        keymap = Keymaps.load(prefs.keymap, editingShortcuts = false, qwertyDefault = prefs[Settings.qwertyKeymap])
+        keymap = Keymaps.load(
+            prefs.keymap,
+            editingShortcuts = false,
+            qwertyDefault = prefs[Settings.qwertyKeymap],
+            extraMathDefault = prefs[Settings.extraMathKeymap],
+        )
         keys.configure(prefs)
         keys.applyPalette(paletteFor(prefs, resources))
         showKeymap()
@@ -224,7 +229,13 @@ class KeymapEditorActivity : Activity(), KeyboardView.Edits {
         }
         keymap = next
         // The default keymap is stored as none, so it follows updates.
-        prefs.keymap = text.takeUnless { Keymaps.isDefault(next, qwertyDefault = prefs[Settings.qwertyKeymap]) }
+        prefs.keymap = text.takeUnless {
+            Keymaps.isDefault(
+                next,
+                qwertyDefault = prefs[Settings.qwertyKeymap],
+                extraMathDefault = prefs[Settings.extraMathKeymap],
+            )
+        }
         showKeymap()
     }
 }
